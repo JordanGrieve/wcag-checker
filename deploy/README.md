@@ -100,7 +100,8 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
    or 40 worker runs in an hour each close the API and email you. Warnings that only email:
    more than 500 refusals (429) in 10 minutes, the first sign of being spammed; server errors;
    the cost stop failing; the API not answering. That last one asks `/readyz`, which doesn't
-   touch the database, so Neon can sleep; a database that is down shows only as server errors.
+   touch the database, so Neon can sleep; a database that is down shows only as server errors
+   (the API starts without it and answers scans 503).
 3. **The budget, hours later (step 14).** Billing data arrives hours late, so this is the last
    net: at 80% of the £10 budget the cost stop closes the API. Emails at 50%, 80% and 100%, and
    when Google forecasts the month will reach 80%.
@@ -160,7 +161,8 @@ What each step does, in plain words:
    startup check on `/readyz`. Prints the API's address.
 10. **Budget.** Emails the billing admins at 50%, 90% and 100% of £10 in a month. The currency
     must be your billing account's.
-11. **Check.** `/readyz`, then a real scan of https://example.com/ through the API: it should
+11. **Check.** `/readyz` (which answers even with the database down, so it proves only that the API
+    started), then a real scan of https://example.com/ through the API: it should
     start a worker and finish as `done` within about a minute (the first time, the worker's
     cold start is the slowest part).
 

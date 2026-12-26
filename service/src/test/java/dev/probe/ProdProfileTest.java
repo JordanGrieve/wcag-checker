@@ -119,6 +119,20 @@ class ProdProfileTest {
                 .hasStackTraceContaining("PROBE_TURNSTILE_SECRET is empty");
     }
 
+    /**
+     * The API starts while its database is away (DatabaseDownTest), but a certificate it can't trust
+     * is a wrong setting, or someone in between: it must still stop the startup.
+     */
+    @Test
+    void anUntrustedCertificateStopsTheApiStarting() {
+        assertThatThrownBy(() -> SpringApplication.run(ProbeApplication.class,
+                "--spring.profiles.active=api,prod", "--server.port=0",
+                "--PROBE_DB_URL=" + neonStyleUrl(),
+                "--PROBE_GCP_PROJECT=probe-test-1", "--PROBE_GCP_REGION=europe-west2",
+                "--PROBE_TURNSTILE_SECRET=the-bot-check-secret").close())
+                .hasStackTraceContaining("SSL error");
+    }
+
     @Test
     void healthChecksAnswerWithoutDetails() throws Exception {
         assertThat(get("/readyz")).isEqualTo("200 {\"status\":\"UP\"}");
