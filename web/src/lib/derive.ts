@@ -206,10 +206,12 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
     return { ink: contrast.ink, ground, title: "Now", ratio, text };
   });
 
+  const properties = [...new Set(members.map(inkProperty))];
   const fixes = contrast.fixes.map((fix) => ({
     level: fix.level,
     colour: fix.colour,
-    css: `color: ${fix.colour};`,
+    // Members can need different properties: together they set the colour on every one.
+    css: properties.map((property) => `${property}: ${fix.colour};`).join(" "),
     ratio: formatRatio(fix.measuredWorstRatio),
     swatches: contrast.grounds.map((ground): Swatch => ({
       ink: fix.colour,
@@ -252,6 +254,14 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
     })),
     affected: quotedTexts(members.map((m) => m.text)),
   };
+}
+
+/**
+ * The CSS property that sets a finding's text colour: `-webkit-text-fill-color` where the page has
+ * one, as `color` does nothing under it. Known from the finding's own fixes, which were checked with it.
+ */
+export function inkProperty(finding: ContrastFinding): string {
+  return finding.fixes[0]?.property ?? "color";
 }
 
 /** The group's worst text now, and with its first fix, with the contrast that level needs. */

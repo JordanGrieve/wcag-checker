@@ -118,6 +118,20 @@ describe("groupViews", () => {
     expect(aaa.sample).toMatchObject({ now: { ratio: "5.24:1" }, fixed: { ratio: "7.04:1" }, needs: "AAA needs 7:1" });
   });
 
+  it("gives CSS that works where the text colour comes from -webkit-text-fill-color", () => {
+    const report = fixtureJson("fix-groups");
+    const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
+    const cssWhen = (count: number) => {
+      group.findings.slice(0, count).forEach((index) => {
+        for (const fix of report.failed[index]!.fixes) fix.property = "-webkit-text-fill-color";
+      });
+      return (groupView(report, group) as ContrastGroupView).fixes[0]?.css;
+    };
+    expect(cssWhen(0)).toBe("color: #abb0c4;");
+    expect(cssWhen(1)).toBe("-webkit-text-fill-color: #abb0c4; color: #abb0c4;");
+    expect(cssWhen(group.count)).toBe("-webkit-text-fill-color: #abb0c4;");
+  });
+
   it("says large text's lower number when a group holds both sizes", () => {
     expect(contrastNeeds("AA", [3, 4.5, 4.5])).toBe("AA needs 4.5:1, or 3:1 for large text");
     expect(contrastNeeds("AAA", [4.5])).toBe("AAA needs 4.5:1");

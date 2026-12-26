@@ -60,7 +60,7 @@ describe("agentPrompt", () => {
     const prompt = agentPrompt(report);
     const shared = section(prompt, "Colours to change once");
     expect(shared).toContain("Text colour `#777777`, in items ");
-    expect(shared).toContain("AA: `color: #707070;`. Applied to all 3 together");
+    expect(shared).toContain("AA: `#707070`. Applied to all 3 together");
     expect(shared).toContain("the lowest contrast was 4.54:1");
     expect(shared).toContain("AAA: no one colour was found for all of them.");
     // The items it covers: each takes #707070 at AA, not the #767676 that is only 4.17:1 on #f5f5f5.
@@ -88,6 +88,21 @@ describe("agentPrompt", () => {
     expect(shared).toContain(`The same text colour also fails in items ${items[1]}, measured apart from these.`);
     expect(shared).toContain(`The same text colour also fails in items ${items[0]}, measured apart from these.`);
     expect(agentPrompt(fixtureJson("fix-groups"))).not.toContain("The same text colour also fails");
+  });
+
+  it("sets a shared colour with the property each item needs", () => {
+    const report = fixtureJson("fix-groups");
+    const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
+    const [first] = group.findings.map((index) => report.failed[index]!);
+    // One item's text colour comes from -webkit-text-fill-color, where `color` changes nothing.
+    first!.fixes = first!.fixes.map((fix) => ({
+      ...fix,
+      property: "-webkit-text-fill-color",
+      css: `-webkit-text-fill-color: ${fix.colour};`,
+    }));
+    const prompt = agentPrompt(report);
+    expect(prompt.match(/^- AAA: `-webkit-text-fill-color: #abb0c4;`, the colour it shares/gm)).toHaveLength(1);
+    expect(prompt.match(/^- AAA: `color: #abb0c4;`, the colour it shares/gm)).toHaveLength(group.count - 1);
   });
 
   it("lists no shared colours when each fix is for one failure", () => {

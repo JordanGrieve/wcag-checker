@@ -62,7 +62,7 @@ function sharedColours(report: Report, failed: Entry[]) {
     lines.push(`- Text colour ${codeSpan(colourCode(group.contrast.ink))}, in items ${items.join(", ")}:`);
     for (const fix of group.contrast.fixes) {
       lines.push(
-        `  - ${fix.level}: ${codeSpan(`color: ${fix.colour};`)}. Applied to all ${group.count} together and measured again, the lowest contrast was ${formatRatio(fix.measuredWorstRatio)}.`,
+        `  - ${fix.level}: ${codeSpan(fix.colour)}. Applied to all ${group.count} together and measured again, the lowest contrast was ${formatRatio(fix.measuredWorstRatio)}.`,
       );
     }
     for (const gap of group.contrast.unavailableFixes) {
@@ -74,8 +74,7 @@ function sharedColours(report: Report, failed: Entry[]) {
         `  - The same text colour also fails in ${pluralWord(others.length, "item", "items")} ${others.join(", ")}, measured apart from these. If one place in the code sets it for all of them, choose a colour that reaches the contrast every one of them requires.`,
       );
     }
-    const shared = group.contrast.fixes.map((fix) => ({ level: fix.level, css: `color: ${fix.colour};` }));
-    for (const item of items) byNumber.set(item, shared);
+    for (const item of items) byNumber.set(item, group.contrast.fixes);
   }
   return { byNumber, lines: lines.length === 0 ? [] : [`## ${SHARED_HEADING}`, "", ...lines, ""] };
 }

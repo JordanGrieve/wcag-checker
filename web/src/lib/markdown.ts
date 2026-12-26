@@ -4,6 +4,7 @@
 // Everything that came from the scanned page (its text, selectors, markup, URL, title) is
 // untrusted: it is escaped, or put in a code span or block whose fence is longer than any run
 // of backticks inside it, so it can't add formatting, links, images, @mentions or #references.
+import { inkProperty } from "./derive";
 import type { DetailFinding } from "./findings";
 import { findingLevel } from "./findings";
 import {
@@ -157,7 +158,7 @@ function evidenceLines(item: DetailFinding): string[] {
 /** A colour that fixes several findings at one level, given once by the list they are in. */
 export interface SharedColour {
   level: "AA" | "AAA";
-  css: string;
+  colour: string;
 }
 
 /**
@@ -173,7 +174,8 @@ function fixLines(item: DetailFinding, shared: readonly SharedColour[] = []): st
         return ["WCAG doesn't require contrast here: it is text in a disabled control. No fix is needed."];
       }
       const lines = shared.map(
-        ({ level, css }) => `- ${level}: ${codeSpan(css)}, the colour it shares with other items (listed once, above)`,
+        ({ level, colour }) =>
+          `- ${level}: ${codeSpan(`${inkProperty(f)}: ${colour};`)}, the colour it shares with other items (listed once, above)`,
       );
       const isShared = (level: string) => shared.some((colour) => colour.level === level);
       const own = f.fixes.filter((fix) => !isShared(fix.level));
