@@ -264,7 +264,7 @@ export default function AccessibilityStatement() {
               you use, if you&rsquo;re happy to share it. We&rsquo;ll reply as quickly as we can.
             </p>
           </div>
-          <ButtonLink size="large" className="wide-on-phone" href={`mailto:${PRIVACY_CONTACT}`}>
+          <ButtonLink size="large" href={`mailto:${PRIVACY_CONTACT}`}>
             Email {PRIVACY_CONTACT}
           </ButtonLink>
         </div>

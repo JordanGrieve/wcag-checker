@@ -224,7 +224,7 @@ export default function Privacy() {
               and when.
             </p>
           </div>
-          <ButtonLink size="large" className="wide-on-phone" href={`mailto:${PRIVACY_CONTACT}`}>
+          <ButtonLink size="large" href={`mailto:${PRIVACY_CONTACT}`}>
             Email {PRIVACY_CONTACT}
           </ButtonLink>
         </div>

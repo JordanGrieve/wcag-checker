@@ -134,8 +134,8 @@
   --thumb-size: 2rem; /* the slider's thumb */
   --swatch-width: 248px; /* a colour sample's width: Swatch.tsx draws at it */
   --swatch-height: 72px; /* a colour sample's height: Swatch.tsx SWATCH_HEIGHT draws at it */
-  --swatch-text-width: 150px; /* the smaller sample, the text alone */
-  --swatch-text-height: 64px;
+  --swatch-text-width: 120px; /* the smaller sample, the text alone */
+  --swatch-text-height: 48px;
   --marker-size: 1.4rem; /* the numbered marks on a screenshot */
   --step-size: 2rem; /* the numbered circles in a list of tab stops */
 
@@ -145,6 +145,7 @@
   --code-max: 36rem; /* a line of CSS to copy, with its button */
   --column-wide: 22rem; /* a column of short text */
   --column-narrow: 11rem; /* a column of links */
+  --code-min: 11rem; /* a line of CSS, before its copy button goes under it */
   --field-min: 14rem; /* a field, before it takes a line of its own */
   --term-min: 8rem; /* a definition list's terms */
   --term-max: 13rem;
@@ -228,5 +229,10 @@
 @media (width < 48rem) {
   :root {
     --target: 3.25rem;
+
+    /* One gap for all of them: a phone shows one section after another, so two sizes read as a
+       mistake rather than a rhythm (Jordan, December 2026). */
+    --space-band: var(--space-8);
+    --space-section: var(--space-8);
   }
 }

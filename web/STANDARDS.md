@@ -133,8 +133,8 @@ And beside them in `src/components/`, the report's own pieces:
 | `EvidenceList`, `EvidenceItem`, `EvidenceNote` | A check's elements in a list: tab stops, elements past the edge, landmarks |
 | `FindingLinks`, `CountLinks` | Links to findings with their state tags; a check's counts as links to its lists |
 | `ScreenshotMap` | A whole screenshot with elements outlined (and numbered), `size` fit or actual |
-| `SwatchPair`, `Swatch` | The now and fix "Aa" tiles with an arrow; one colour sample |
-| `FixSamples` | A contrast fix's text before and after |
+| `SwatchPair`, `Swatch` | The now and fix tiles with an arrow, their contrast under each; one colour sample |
+| `FixSamples` | A contrast fix's text before and after, each with its contrast, and what the level needs |
 | `ReportHeader`, `CompactReportHeader` | A report's header band; the one-line one under an example's introduction (they share the buttons, `ReportActions`) |
 | `ScanProblemAlert` | Why a scan didn't start, under a scan button, with Cloudflare's bot check slot |
 | `Crop`, `CopyButton`, `CopyLinkButton` | A finding's crop of the screenshot; copying text (`size` as `Button`'s) or the page's link |

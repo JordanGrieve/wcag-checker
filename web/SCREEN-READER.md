@@ -4,6 +4,29 @@ What a screen reader said on this site, step by step, newest first. How to run o
 ENGINEERING.md §6. An automated scan can't show a page is accessible, and neither can one pass
 with one screen reader: this is what was heard, not a verdict on the site.
 
+## 26 December 2026, after the report's phone changes: NVDA 2026.3.2 with Chromium 161 on Windows 11
+
+**How.** Run once by an agent on `out-scan/` built from `feature/mobile-report-spacing` (9f82004),
+with four new steps for the controls that changed.
+
+| Step | What NVDA said (shortened) | Against what a person should hear |
+|---|---|---|
+| The report's "i" at 390px | "What each count is made of, button, collapsed"; Enter: "expanded"; Escape: "collapsed" | As expected. What opened isn't read by itself, as before |
+| What to fix first, line by line | "Darken grey text #777777 to #707070 (AA), heading level 3"; "graphic, Now: text grey (#777777) on very light grey (#f5f5f5)", "Now 4.10:1"; "AA fix 4.54:1"; "AA needs 4.5:1. Numbers are the lowest measured."; "AA, smallest change: 4.54:1"; "Copy CSS, AA colour for #777777, button" | As expected |
+| Copy a fix's CSS | "Copied."; "Copied, AA colour for #777777" | As expected |
+| The same, where the browser refuses | "Couldn't copy: select the text and copy it by hand." | As expected |
+| Copy the agent prompt | "You copied the prompt."; "Copied, for your agent" | As expected |
+
+The other steps ran too, with no errors, and were read through for anything new that sounded wrong.
+
+**What sounded wrong, and is fixed (not heard again since):** "Clears1 failure", in What to fix
+first. NVDA drops a space that is a piece of text of its own.
+
+**Still so:** the same dropped space in a scan's steps ("Queued(done)") and a check's pages
+("busy.test(Done)").
+
+**Not covered:** VoiceOver, a phone's own screen reader, NVDA's Elements List, and a person's own ears.
+
 ## 10 December 2026, after the redesign: NVDA 2026.3.2 with Chromium 159 on Windows 11
 
 **How.** Run twice by an agent on `out-scan/` built from `feature/redesign`: once to hear what was

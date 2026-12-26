@@ -134,7 +134,7 @@ export function ResultsSection({ example }: { example: Example }) {
           </ResultRow>
         </ul>
         <p>
-          <ButtonLink size="large" className="wide-on-phone" href={href}>
+          <ButtonLink size="large" href={href}>
             Open the example report
           </ButtonLink>
         </p>
@@ -319,7 +319,7 @@ export function FinalBand({ api, exampleHref }: { api: string | null; exampleHre
     <section className="band band-deep band-call" aria-labelledby="final-heading">
       <div className="container">
         <h2 id="final-heading">See what a scan measures on your page</h2>
-        <ButtonLink size="large" className="wide-on-phone" href={api === null ? exampleHref : "#scan-url"}>
+        <ButtonLink size="large" href={api === null ? exampleHref : "#scan-url"}>
           {api === null ? "See an example report" : "Scan a page"}
         </ButtonLink>
       </div>

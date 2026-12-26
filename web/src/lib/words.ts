@@ -321,6 +321,19 @@ export function ruleFoundHeading(probe: RuleProbe): string {
   return probe === "axe" ? "What axe-core found" : "What WCAG Checker measured";
 }
 
+/** What a fix at a level is for, beside its CSS: the two colours differ in how far they go. */
+export function fixLevelLabel(level: "AA" | "AAA"): string {
+  return level === "AA" ? "AA, smallest change" : "AAA, stronger contrast";
+}
+
+/** The contrast a level needs: "AA needs 4.5:1", and large text's lower number when a group has both. */
+export function contrastNeeds(level: "AA" | "AAA", required: readonly number[]): string {
+  const [most, ...lower] = [...new Set(required)].sort((a, b) => b - a);
+  if (most === undefined) return "";
+  const large = lower.map((ratio) => `, or ${formatRequired(ratio)} for large text`).join("");
+  return `${level} needs ${formatRequired(most)}${large}`;
+}
+
 /** Why a contrast finding has no fix at a level. */
 export function unavailableFixReason(reason: ContrastFinding["unavailableFixes"][number]["reason"]): string {
   switch (reason) {

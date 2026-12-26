@@ -7,13 +7,15 @@
 import { useId, useMemo, useState } from "react";
 import { agentPrompt, agentPromptFileName } from "@/lib/agent-prompt";
 import type { Report } from "@/lib/report";
-import { CopyInPlaceButton } from "./CopyButton";
+import { CopyButton } from "./CopyButton";
 import { Button } from "./ui/Button";
 
 export function AgentPrompt({ report }: { report: Report }) {
   const prompt = useMemo(() => agentPrompt(report), [report]);
   const fileName = agentPromptFileName(report);
-  const [downloads, setDownloads] = useState(0);
+  // What the last button pressed did, counted so the same words twice are a new paragraph, said again.
+  const [note, setNote] = useState({ count: 0, text: "", failed: false });
+  const say = (text: string, failed = false) => setNote(({ count }) => ({ count: count + 1, text, failed }));
   // The prompt is drawn only once asked for: it can run to hundreds of lines.
   const [preview, setPreview] = useState(false);
   const previewId = useId();
@@ -28,7 +30,7 @@ export function AgentPrompt({ report }: { report: Report }) {
     link.remove();
     // The browser reads the blob after the click returns, so free it a little later.
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setDownloads((n) => n + 1);
+    say(`Downloaded ${fileName}.`);
   }
 
   return (
@@ -49,13 +51,16 @@ export function AgentPrompt({ report }: { report: Report }) {
             <Button size="large" onClick={download}>
               Download {fileName}
             </Button>
-            <CopyInPlaceButton
+            <CopyButton
               text={() => prompt}
               variant="on-deep"
               label="Copy prompt"
               context="for your agent"
-              said="Prompt copied."
-              failed="Couldn't copy: open the prompt below, select it and copy it by hand."
+              onResult={(copied) =>
+                copied
+                  ? say("You copied the prompt.")
+                  : say("Couldn't copy. Press Show the prompt, select it and copy it by hand.", true)
+              }
             />
             <Button
               variant="on-deep"
@@ -67,9 +72,12 @@ export function AgentPrompt({ report }: { report: Report }) {
               Show the prompt
             </Button>
           </div>
-          {/* Counted, so a second download is a new paragraph, and said again. */}
           <div role="status" className="agent-prompt-status">
-            {downloads > 0 && <p key={downloads}>Downloaded {fileName}.</p>}
+            {note.count > 0 && (
+              <p key={note.count} className={note.failed ? "copy-failed" : undefined}>
+                {note.text}
+              </p>
+            )}
           </div>
         </div>
         <div id={previewId} className="agent-prompt-preview" hidden={!preview}>

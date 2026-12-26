@@ -894,7 +894,6 @@ input[type="url"] {
   }
 
   :root[data-js] .site-nav-wrap .site-nav-cta .button {
-    width: 100%;
     min-height: var(--row-menu);
     font-size: var(--text-lg);
   }
@@ -1312,16 +1311,20 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   padding-inline: calc(var(--space-7) - var(--edge-extra));
 }
 
-/* A narrow box (a phone): the field and the button each take the full width, one above the
-   other, rather than the button wrapping under the field at its own width. */
+/* A narrow box (a phone): the field takes the full width, the button under it is as wide as its
+   words, as every button on a phone is (Jordan, December 2026). */
 @container (max-width: 24rem) {
   .scan-row {
     flex-direction: column;
+    align-items: flex-start;
   }
 
   .scan-row input,
   .scan-row .button {
     flex: none;
+  }
+
+  .scan-row input {
     width: 100%;
   }
 }
@@ -1737,14 +1740,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   padding: var(--space-5);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-/* A button that fills the line on a phone, where it stands alone. */
-@media (width < 48rem) {
-  .wide-on-phone,
-  .demo-buttons .button {
-    width: 100%;
-  }
 }
 
 /* ---------- Accordion (components/Accordion.tsx) ---------- */
@@ -2507,8 +2502,32 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   margin-bottom: 0;
 }
 
-.fix-more {
-  margin: 0 0 var(--space-3);
+/* What opens under a fix, side by side; the one that is open takes a row of its own. */
+.fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.fix-actions summary {
+  font-size: var(--text-md);
+}
+
+.fix-actions > [open] {
+  flex: 1 0 100%;
+}
+
+/* Why a level has no colour to copy: a note, not a box, so it doesn't outweigh the fix. */
+.fix-gap {
+  max-width: var(--measure);
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.fix-gap strong {
+  color: var(--color-text);
 }
 
 .fix-more[open] > summary {
@@ -2594,6 +2613,11 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   margin-bottom: var(--space-2);
 }
 
+/* A finding's fixes, each its words and its line of CSS: more room between two than inside one. */
+div.group-fix + div.group-fix {
+  margin-top: var(--space-5);
+}
+
 .members ul {
   margin-top: var(--space-3);
   padding-left: var(--space-5);
@@ -2646,13 +2670,28 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   max-width: var(--measure);
 }
 
-.copy-status:empty {
-  display: none;
-}
-
-.copy-status {
+/* A copy that failed: red words on their own pale ground, so they are as clear on the indigo. */
+.copy-failed {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-problem-bg);
+  color: var(--color-problem-edge);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+}
+
+/* The field text is copied from where the browser has no other way (lib/clipboard.ts): there for
+   a moment, at the window's corner so nothing scrolls. Text under 16px makes an iPhone zoom in. */
+.copy-source {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: var(--text-md);
 }
 
 /* ---------- 7. The overview's notes and bars ---------- */
@@ -2710,6 +2749,60 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   }
 }
 
+/* On a phone the button is an "i" at the end of the line that says what the counts are: the box
+   covers most of a small window, so a marker that says "opens here" was wrong (Jordan, December
+   2026). Its words are still its name. Nothing between the two places takes focus, so the order
+   of the keyboard is the order seen. A printout has the words, as ever. */
+@media screen and (width < 48rem) {
+  .counts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4) var(--space-3);
+    align-items: center;
+    margin-top: var(--space-4);
+  }
+
+  .counts > .band-lead {
+    margin: 0;
+  }
+
+  .counts > .count-rows {
+    grid-area: 2 / 1 / auto / -1;
+    margin: 0;
+  }
+
+  /* The circle nearer the column's edge than the target round it would leave it, and no nearer:
+     the focus ring needs the rest of the gutter. */
+  .counts > .measured-more {
+    grid-area: 1 / 2;
+    margin: 0 calc(-1 * var(--space-1)) 0 0;
+  }
+
+  .button.measured-toggle {
+    width: var(--target);
+    padding: 0;
+    border-color: transparent;
+    border-radius: var(--radius-round);
+    background: transparent;
+    color: var(--color-accent);
+  }
+
+  .measured-toggle::before {
+    content: none;
+  }
+
+  .measured-icon {
+    display: block;
+    width: var(--space-7);
+    height: var(--space-7);
+  }
+
+  .measured-popover {
+    left: var(--space-3);
+    right: var(--space-3);
+  }
+}
+
 .measured-detail {
   max-width: var(--measure);
   padding-left: var(--space-5);
@@ -2754,10 +2847,15 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   }
 }
 
-/* The small "Aa" tiles of SwatchPair (Swatch.tsx): each tile's box is the tile, with no line of
-   text around it, so the arrow between them sits at their middle. */
+/* The small samples of SwatchPair (Swatch.tsx), each with its contrast under it. */
 .swatch-pair-tile {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.swatch-pair-caption {
+  font-size: var(--text-sm);
 }
 
 /* The text alone, at the size it is drawn (Swatch.tsx SWATCH_TEXT). */
@@ -2766,8 +2864,10 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   height: var(--swatch-text-height);
 }
 
+/* Level with the samples, not with the captions under them. */
 .swatch-pair-arrow {
   font-weight: var(--weight-bold);
+  line-height: var(--swatch-text-height);
 }
 
 /* ---------- 8. Findings and the finding detail ---------- */
@@ -3389,10 +3489,21 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   margin: var(--space-4) 0 0;
 }
 
-.fix-samples {
-  display: inline-flex;
-  align-items: center;
+.fix-samples p {
+  margin: 0;
+}
+
+.fix-samples .fix-samples-pair {
+  display: flex;
+  align-items: flex-start;
   gap: var(--space-2);
+}
+
+.fix-samples .fix-samples-needs {
+  max-width: calc(var(--swatch-text-width) * 2 + var(--space-6));
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
 }
 
 /* Where the problems are: a grid of WCAG's principles and levels, red for what failed and orange
@@ -3582,6 +3693,13 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   }
 }
 
+/* One above the other, the heading's own margin is the gap, as under every other heading. */
+@media (width < 56rem) {
+  .conditions {
+    row-gap: 0;
+  }
+}
+
 .conditions .facts {
   margin: 0;
   border-top: var(--border-thin) solid var(--color-text);
@@ -3649,7 +3767,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
 }
 
 .css-line > code {
-  flex: 1 1 var(--field-min);
+  flex: 1 1 var(--code-min);
   display: flex;
   align-items: center;
   min-height: var(--target);
@@ -3658,11 +3776,19 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   background: var(--color-accent-soft);
 }
 
-@media (width < 30rem) {
-  .css-line > .copy,
-  .css-line .button {
-    width: 100%;
-  }
+/* Which level the colour is for and what it reaches, over the code and its button. */
+.css-line > .css-label {
+  flex: 1 0 100%;
+  font-size: var(--text-sm);
+}
+
+/* The button stays beside the code; what went wrong goes under them both. */
+.css-line > .copy {
+  display: contents;
+}
+
+.css-line .copy-failed {
+  flex: 1 0 100%;
 }
 
 /* ---------- The findings lists ---------- */
@@ -4064,9 +4190,25 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   color: var(--color-text);
 }
 
+/* Under the words, the buttons run along the line, each as wide as its own words. The status keeps
+   its line, so nothing moves when it speaks, but in the band's own padding: an empty line of it
+   left more room under the buttons than above the heading. */
 @media (width < 56rem) {
   .agent-prompt-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-prompt-buttons {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .agent-prompt-buttons .button {
+    width: auto;
+  }
+
+  .agent-prompt-columns:has(> .agent-prompt-preview[hidden]) .agent-prompt-status:not(:has(.copy-failed)) {
+    margin-bottom: calc(-1 * (1em * var(--leading) + var(--space-2)));
   }
 }
 
@@ -4384,12 +4526,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
 @media (width < 56rem) {
   .scan-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (width < 48rem) {
-  .scan-band .scan-actions .button {
-    width: 100%;
   }
 }
 
@@ -5175,6 +5311,13 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   max-width: none;
 }
 
+/* The words above the picture: the grid's gap is the only one between them. */
+@media (width < 56rem) {
+  .example-intro-text > :last-child {
+    margin-bottom: 0;
+  }
+}
+
 @media (width >= 56rem) {
   .example-intro-inner {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -5215,8 +5358,13 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   margin: 0 0 0 auto;
 }
 
-/* On a phone the report's buttons share the row, half each, or take one each where their words
-   don't fit half (large text). "Scan again", with a problem under it, has a row of its own. */
+.report-band-compact .band-notice {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+/* On a phone the report's buttons have a row of their own, side by side from its left. "Scan
+   again", with a problem under it, has a row to itself. */
 @media (width < 48rem) {
   .band-actions,
   .report-band-compact .band-actions {
@@ -5224,22 +5372,19 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
     margin-inline: 0;
   }
 
-  .band-actions > * {
-    flex: 1 1 max(40%, 7em);
+  /* The same room over the buttons, under them and round the notice. */
+  .report-band-compact .band-actions {
+    margin-top: var(--space-2);
+  }
+
+  .report-band-compact .band-notice {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
   }
 
   .band-actions > .scan-again {
     flex-basis: 100%;
   }
-
-  .band-actions :is(.copy, .scan-again) .button {
-    flex: 1;
-  }
-}
-
-.report-band-compact .band-notice {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
 }
 
 .example-intro-caption {

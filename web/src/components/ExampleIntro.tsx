@@ -20,7 +20,7 @@ export function ExampleIntro({ scanOn }: { scanOn: boolean }) {
           {/* With the hosted scan off, the box it goes to can't take focus. */}
           {scanOn && (
             <div className="button-row">
-              <ButtonLink href="/#scan-url" variant="primary" className="wide-on-phone">
+              <ButtonLink href="/#scan-url" variant="primary">
                 Scan your own page
               </ButtonLink>
             </div>

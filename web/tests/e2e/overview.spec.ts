@@ -68,6 +68,21 @@ for (const width of [1280, 390, 320]) {
     const box = page.locator(`[id="${await button.getAttribute("popovertarget")}"]`);
     const after = page.locator("#overview h3").first();
     await expect(box).toBeHidden();
+    // On a phone the button is an "i": no words or arrow drawn, and still a thumb's size.
+    if (width < 768) {
+      await expect(button.locator("svg")).toBeVisible();
+      const { arrow, box: drawn } = await button.evaluate((el) => ({
+        arrow: getComputedStyle(el, "::before").content,
+        box: { width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height },
+      }));
+      expect(arrow).toBe("none");
+      expect(drawn).toEqual({ width: 52, height: 52 });
+      // Its focus ring (a 2px gap, then 3px) is inside the window too.
+      const { x, width: across } = (await button.boundingBox())!;
+      expect(x + across + 5).toBeLessThanOrEqual(width);
+    } else {
+      await expect(button.locator("svg")).toBeHidden();
+    }
     const below = await after.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
 
     await button.click();
@@ -158,7 +173,7 @@ test("on a phone, gives each principle with a problem its own block, and the res
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("on a phone, the report's two buttons share the row, half each", async ({ page }) => {
+test("on a phone, the report's two buttons share a row, each as wide as its words", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // The example's one-line header, and the full one.
   for (const path of ["/example/", "/example/audit/"]) {
@@ -166,10 +181,9 @@ test("on a phone, the report's two buttons share the row, half each", async ({ p
     const copy = (await page.getByRole("button", { name: "Copy link" }).boundingBox())!;
     const save = (await page.getByRole("button", { name: "Save as PDF" }).boundingBox())!;
     expect(copy.y, path).toBe(save.y);
-    expect(Math.abs(copy.width - save.width), path).toBeLessThanOrEqual(1);
     const around = (await page.locator(".band-actions").boundingBox())!;
-    expect(save.x + save.width, path).toBeCloseTo(around.x + around.width, 0);
-    expect(around.width, path).toBeGreaterThan(340);
+    expect(copy.x, path).toBeCloseTo(around.x, 0);
+    expect(save.x + save.width, path).toBeLessThan(around.x + around.width - 40);
   }
 });
 

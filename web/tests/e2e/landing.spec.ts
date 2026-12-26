@@ -238,7 +238,9 @@ test.describe("landing page", () => {
     }
   });
 
-  test("on a phone, the scan box's field and button take its full width, one above the other", async ({ page }) => {
+  test("on a phone, the scan box's field takes its full width, the button under it only its words'", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     const rows = page.locator(".scan-row");
@@ -246,7 +248,8 @@ test.describe("landing page", () => {
     for (const row of await rows.all()) {
       const field = (await row.locator("input").boundingBox())!;
       const button = (await row.locator("button").boundingBox())!;
-      expect(button.width).toBeCloseTo(field.width, 0);
+      expect(field.width).toBeCloseTo((await row.boundingBox())!.width, 0);
+      expect(button.width).toBeLessThan(field.width * 0.8);
       expect(button.x).toBeCloseTo(field.x, 0);
       expect(button.y).toBeGreaterThanOrEqual(field.y + field.height);
     }

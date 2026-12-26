@@ -34,7 +34,6 @@ import { Swatch } from "./Swatch";
 import { ButtonLink } from "./ui/Button";
 import { StateTag } from "./ui/Tag";
 import { Card } from "./ui/Card";
-import { Unavailable } from "./ui/Unavailable";
 
 interface Props {
   entry: Entry;
@@ -240,9 +239,9 @@ function ContrastEvidence({ entry }: { entry: Entry }) {
             </div>
           ))}
           {f.unavailableFixes.map((gap) => (
-            <Unavailable key={gap.level}>
-              No {gap.level} fix shown. {unavailableFixReason(gap.reason)}
-            </Unavailable>
+            <p key={gap.level} className="fix-gap">
+              <strong>No {gap.level} fix shown.</strong> {unavailableFixReason(gap.reason)}
+            </p>
           ))}
         </>
       )}

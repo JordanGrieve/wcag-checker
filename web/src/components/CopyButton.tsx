@@ -1,89 +1,46 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { copyText } from "@/lib/clipboard";
 import { Button, type ButtonSize, type ButtonVariant } from "./ui/Button";
-
-type CopyState = "idle" | "copied" | "failed";
-
-function useCopy(): [CopyState, (text: string) => void] {
-  const [state, setState] = useState<CopyState>("idle");
-  function copy(text: string) {
-    // Empty the status first, so a second copy puts "Copied." in again and is announced again
-    // (a live region speaks when its text changes, not when it is set to the same words).
-    setState("idle");
-    if (navigator.clipboard === undefined) {
-      setState("failed");
-      return;
-    }
-    navigator.clipboard.writeText(text).then(
-      () => setState("copied"),
-      () => setState("failed"),
-    );
-  }
-  return [state, copy];
-}
-
-function CopyStatus({ state }: { state: CopyState }) {
-  return (
-    <span role="status" className="copy-status">
-      {state === "copied" ? "Copied." : state === "failed" ? "Couldn't copy: select the text and copy it by hand." : ""}
-    </span>
-  );
-}
-
-/** Copies `text` to the clipboard and says whether it worked. */
-export function CopyButton({
-  text,
-  label,
-  context,
-  size = "small",
-}: {
-  text: string;
-  label: string;
-  context: string;
-  size?: ButtonSize;
-}) {
-  const [state, copy] = useCopy();
-  return (
-    <span className="copy">
-      {/* The name screen readers hear starts with the visible label (WCAG 2.5.3) and adds which item it is for. */}
-      <Button size={size} aria-label={`${label}, ${context}`} onClick={() => copy(text)}>
-        {label}
-      </Button>
-      <CopyStatus state={state} />
-    </span>
-  );
-}
 
 /** How long the button shows "Copied" before it reads its label again. */
 export const COPIED_FOR_MS = 3000;
 
+type CopyState = "idle" | "copied" | "failed";
+
 /**
- * Copies `text` and shows so on the button itself: an accent outline and "Copied" for a
- * few seconds, with a hidden status that says it to screen readers. Only a failure is written
- * out beside it.
+ * Copies `text` and shows so on the button itself, which keeps its width: an accent outline and
+ * "Copied" for a few seconds, with a hidden status that says it to screen readers. Only a failure
+ * is written out beside it.
  */
-export function CopyInPlaceButton({
+export function CopyButton({
   text,
   label,
   context,
-  said,
-  failed,
+  said = "Copied.",
+  failed = "Couldn't copy: select the text and copy it by hand.",
+  size,
   variant,
+  onResult,
 }: {
-  /** What to copy, read at the moment of the click. */
-  text: () => string;
+  /** What to copy, or how to read it at the moment of the click. */
+  text: string | (() => string);
   label: string;
-  /** Added to the name screen readers hear, after the visible words (WCAG 2.5.3). */
+  /** Added to the name screen readers hear, after the visible words (WCAG 2.5.3): which item it is for. */
   context?: string;
   /** What the hidden status says once copied. */
-  said: string;
+  said?: string;
   /** What is written beside the button if the copy fails. */
-  failed: string;
+  failed?: string;
+  size?: ButtonSize;
   variant?: ButtonVariant;
+  /** Told whether each copy worked, by a parent that says so itself: nothing is said here then. */
+  onResult?: (copied: boolean) => void;
 }) {
-  const [state, copy] = useCopy();
+  const [state, setState] = useState<CopyState>("idle");
   const [shown, setShown] = useState(0);
+  const [width, setWidth] = useState(0);
   const copied = state === "copied" && shown > 0;
   const words = copied ? "Copied" : label;
   useEffect(() => {
@@ -91,6 +48,17 @@ export function CopyInPlaceButton({
     const timer = window.setTimeout(() => setShown(0), COPIED_FOR_MS);
     return () => window.clearTimeout(timer);
   }, [shown]);
+
+  async function copy() {
+    // Empty the status first, so a second copy puts "Copied." in again and is announced again
+    // (a live region speaks when its text changes, not when it is set to the same words).
+    setState("idle");
+    const worked = await copyText(typeof text === "string" ? text : text());
+    setState(worked ? "copied" : "failed");
+    setShown((n) => n + 1);
+    onResult?.(worked);
+  }
+
   return (
     <span className="copy">
       {/* The name follows the visible words, "Copied" included (WCAG 2.5.3, level A: a voice user
@@ -99,19 +67,24 @@ export function CopyInPlaceButton({
           of keeping "Copied" on the button (Jordan's choice, PR #70) without failing 2.5.3: the
           December 2026 audit's "said twice" fix kept the name "Copy …" and failed it. */}
       <Button
+        size={size}
         variant={variant}
         className={copied ? "button-copied" : undefined}
+        // As wide as it was with its label, so nothing beside it moves.
+        style={copied ? { minWidth: width } : undefined}
         aria-label={context === undefined ? undefined : `${words}, ${context}`}
-        onClick={() => {
-          copy(text());
-          setShown((n) => n + 1);
+        onClick={(event) => {
+          setWidth(event.currentTarget.getBoundingClientRect().width);
+          void copy();
         }}
       >
         {words}
       </Button>
-      <span role="status" className={state === "failed" ? "copy-status" : "visually-hidden"}>
-        {state === "failed" ? failed : copied ? said : ""}
-      </span>
+      {onResult === undefined && (
+        <span role="status" className={state === "failed" ? "copy-failed" : "visually-hidden"}>
+          {state === "failed" ? failed : copied ? said : ""}
+        </span>
+      )}
     </span>
   );
 }
@@ -119,7 +92,7 @@ export function CopyInPlaceButton({
 /** Copies the address of this view (the tab, filters and open finding are in it), for sharing. */
 export function CopyLinkButton() {
   return (
-    <CopyInPlaceButton
+    <CopyButton
       text={() => window.location.href}
       label="Copy link"
       said="Link copied."

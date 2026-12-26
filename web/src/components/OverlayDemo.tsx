@@ -27,7 +27,7 @@ export function OverlayDemo() {
           Turn the overlay on, and watch what doesn&rsquo;t change
         </h2>
         <p className="overlay-switch">
-          <Button size="large" className="wide-on-phone" onClick={() => setOn((was) => !was)}>
+          <Button size="large" onClick={() => setOn((was) => !was)}>
             {on ? "Turn the overlay off" : "Turn the overlay on"}
           </Button>
         </p>
