@@ -105,6 +105,14 @@ describe("agentPrompt", () => {
     expect(prompt.match(/^- AAA: `color: #abb0c4;`, the colour it shares/gm)).toHaveLength(group.count - 1);
   });
 
+  it("says it can't tell the property for an item with no fix of its own", () => {
+    const report = fixtureJson("audit");
+    const group = report.fixGroups.find((g) => g.id === "contrast-777777-aa")!;
+    const without = group.findings.filter((index) => report.failed[index]!.fixes.length === 0);
+    expect(without).toHaveLength(1);
+    expect(agentPrompt(report).match(/If the page sets `-webkit-text-fill-color` on this text/g)).toHaveLength(1);
+  });
+
   it("lists no shared colours when each fix is for one failure", () => {
     expect(agentPrompt(fixtureJson("reveal"))).not.toContain("\n## Colours to change once");
   });

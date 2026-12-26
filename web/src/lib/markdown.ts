@@ -173,9 +173,12 @@ function fixLines(item: DetailFinding, shared: readonly SharedColour[] = []): st
       if (item.state === "exempt") {
         return ["WCAG doesn't require contrast here: it is text in a disabled control. No fix is needed."];
       }
+      // The report names the property only beside a fix of the finding's own.
+      const unsure =
+        f.fixes.length > 0 ? "" : ". If the page sets `-webkit-text-fill-color` on this text, set that instead";
       const lines = shared.map(
         ({ level, colour }) =>
-          `- ${level}: ${codeSpan(`${inkProperty(f)}: ${colour};`)}, the colour it shares with other items (listed once, above)`,
+          `- ${level}: ${codeSpan(`${inkProperty(f)}: ${colour};`)}, the colour it shares with other items (listed once, above)${unsure}`,
       );
       const isShared = (level: string) => shared.some((colour) => colour.level === level);
       const own = f.fixes.filter((fix) => !isShared(fix.level));
