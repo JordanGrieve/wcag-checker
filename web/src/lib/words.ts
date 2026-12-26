@@ -527,6 +527,16 @@ export function privacyText(scanOn: boolean, botCheckOn: boolean): string {
 
 export const SCAN_UNREACHABLE = "WCAG Checker's scanner can't be reached right now.";
 
+/** The scanner answered that it can't work: its fault, and it may last, so no "in a few minutes". */
+export const SCAN_NOT_STARTED_UNAVAILABLE =
+  "Scanning is unavailable right now because of a problem on WCAG Checker's side, so the scan didn’t start. Try again later.";
+
+/** The same on a scan's and a check's page, before the link to the example report. */
+export const SCAN_UNAVAILABLE = {
+  heading: "Scans are unavailable",
+  text: "Scans and their reports can’t be shown right now because of a problem on WCAG Checker's side. Try again later. Meanwhile you can",
+} as const;
+
 // --- A check of several pages (components/ScanBox.tsx, components/CheckPage.tsx) ---
 
 /** The scan box's opt-in, unticked at first: the address given and up to four more. */
@@ -632,7 +642,7 @@ export const CHECK_PAGE_UNREADABLE = {
 export const SCAN_NOTICE = "An automated scan can't show a page is accessible. It shows what was measured.";
 
 /** How a check's page ended when it didn't end in an overview, as its heading says it. */
-export type CheckEnd = "not-found" | "unreachable" | "gave-up" | "unexpected";
+export type CheckEnd = "not-found" | "unreachable" | "unavailable" | "gave-up" | "unexpected";
 
 /** The check's page's headings (components/CheckPage.tsx): while it runs, and each way it can end without an overview. */
 export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
@@ -640,6 +650,7 @@ export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
   "no-id": "No check named",
   "not-found": "No check with this id",
   unreachable: "The scanner can’t be reached",
+  unavailable: SCAN_UNAVAILABLE.heading,
   "gave-up": "The check is taking longer than it should",
   unexpected: "The scanner’s answer couldn’t be read",
 };
@@ -697,6 +708,11 @@ export const CHECK_SENTENCES = {
   },
   unreachable: {
     before: `${SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can`,
+    link: "see an example report",
+    after: ".",
+  },
+  scannerUnavailable: {
+    before: SCAN_UNAVAILABLE.text,
     link: "see an example report",
     after: ".",
   },

@@ -37,6 +37,7 @@ const presets = JSON.parse(readFileSync(new URL("../scripts/mock-api-presets.jso
   done: Record<string, string>;
   failed: Record<string, string>;
   missing: string;
+  unavailable: string;
   checks: Record<string, { id: string }>;
 };
 
@@ -47,13 +48,16 @@ export const SCAN_PAGES: readonly string[] = [
   `/r/?id=${presets.done["fix-groups"]}`,
   `/r/?id=${presets.failed["site-blocked"]}`,
   `/r/?id=${presets.missing}`,
+  `/r/?id=${presets.unavailable}`,
+  `/check/?id=${presets.unavailable}`,
   `/check/?id=${presets.checks.done!.id}`,
   `/check/?id=${presets.checks.running!.id}`,
   "/no-such-page/",
 ];
 
 /** A heading that shows only once a hosted scan's page has what it came for, not its first state. */
-const ARRIVED = /^(Scanning a page|Fix groups fixture|The scan didn’t finish|No scan with this id|Checking pages|\d+ )/;
+const ARRIVED =
+  /^(Scanning a page|Fix groups fixture|The scan didn’t finish|No scan with this id|Scans are unavailable|Checking pages|\d+ )/;
 
 /** Opens a page and waits until it shows what it is for. */
 export async function open(page: Page, path: string) {

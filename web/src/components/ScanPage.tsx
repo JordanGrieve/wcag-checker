@@ -27,6 +27,7 @@ import {
   SCAN_STEPS,
   SCAN_STEP_NOTES,
   SCAN_STOPS,
+  SCAN_UNAVAILABLE,
   SCAN_UNREACHABLE,
 } from "@/lib/words";
 import { ReportView } from "./ReportView";
@@ -50,6 +51,7 @@ type State =
   | { kind: "failed"; audit: Audit }
   | { kind: "not-found" }
   | { kind: "unreachable" }
+  | { kind: "unavailable" }
   | { kind: "gave-up" }
   | { kind: "unexpected"; status: number };
 
@@ -243,6 +245,8 @@ function headingText(state: State, mode: Mode): string {
       return "No scan with this id";
     case "unreachable":
       return "The scanner can’t be reached";
+    case "unavailable":
+      return SCAN_UNAVAILABLE.heading;
     case "gave-up":
       return "The scan is taking longer than it should";
     case "unexpected":
@@ -302,6 +306,12 @@ function Body({ state, api, id, onTryAgain }: { state: State; api: string; id: s
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
           {SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can{" "}
           <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+        </Unavailable>
+      );
+    case "unavailable":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          {SCAN_UNAVAILABLE.text} <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "gave-up":
