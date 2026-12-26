@@ -23,7 +23,7 @@ email) are marked so in `deploy/README.md`; never invent or print a secret value
 2. Know the project: `export PROJECT_ID=<the project id>` (`gcloud projects list`). Every step
    reads `deploy/gcp/config.sh`.
 3. Check what changed since the last release: a new `service/src/main/resources/db/migration/V<n>__*.sql`
-   runs on the API's start (Flyway). Migrations only add, so the old image keeps working on the
+   runs on the API's start (Flyway), or on the first request once the database is back if it was down. Migrations only add, so the old image keeps working on the
    new database; a migration that drops or renames breaks rollback and needs its own plan.
 
 **When the change is one the website states** (how long scans are kept, `probe.retention`, on the

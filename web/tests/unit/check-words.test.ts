@@ -31,7 +31,7 @@ describe("the check page's headings, live region and sentences", () => {
   it("has a heading for running and for each way it can end, each different, and says each end as a sentence", () => {
     expect(CHECK_HEADINGS.running).toBe("Checking pages");
     expect(new Set(Object.values(CHECK_HEADINGS)).size).toBe(Object.keys(CHECK_HEADINGS).length);
-    for (const end of ["not-found", "unreachable", "gave-up", "unexpected"] as const) {
+    for (const end of ["not-found", "unreachable", "unavailable", "gave-up", "unexpected"] as const) {
       expect(checkEndedText(end)).toBe(`${CHECK_HEADINGS[end]}.`);
     }
   });

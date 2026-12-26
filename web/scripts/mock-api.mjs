@@ -22,6 +22,8 @@
 //   site-limited.test         429 rate-limited (limit "site"), Retry-After: 7200
 //   daily-limited.test        429 rate-limited (limit "daily"), Retry-After: 36000
 //   bot-check.test            403 bot-check-failed, as if Cloudflare refused the token
+//   unavailable.test          503 unavailable, as while the service's database is down (so does a GET
+//                             of the audit or check with the preset id "unavailable")
 // Each GET of an audit moves it one step on, so a test sees every stage however fast it polls.
 // Submitting the same address again within an hour answers 200 with the earlier audit
 // unless it failed, as the real service does. The service being down is the mock not running.
@@ -282,6 +284,8 @@ function error(response, status, code, message, headers = {}) {
   send(response, status, { error: code, message }, headers);
 }
 
+const unavailable = (response) =>
+  error(response, 503, "unavailable", "WCAG Checker can't scan pages or show results right now. Try again later.");
 const notFound = (response) => error(response, 404, "not-found", "There's no audit with that id.");
 
 /** The UrlGuard checks the mock can make without DNS, plus the scenario host names. */
@@ -367,6 +371,7 @@ async function submit(request, response) {
     const [limit, seconds, message] = limited;
     return send(response, 429, { error: "rate-limited", message, limit }, { "Retry-After": String(seconds) });
   }
+  if (checked.host === "unavailable.test") return unavailable(response);
   if (BOT_CHECK) {
     const token = body?.turnstileToken;
     const good = typeof token === "string" && /^mock-token-\d+$/.test(token) && !spentTokens.has(token);
@@ -411,6 +416,7 @@ createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" });
     return response.end(FAKE_TURNSTILE);
   }
+  if (request.method === "GET" && parts[0] === "v1" && parts[2] === presets.unavailable) return unavailable(response);
   // /v1/audits
   if (parts.length === 2 && parts[0] === "v1" && parts[1] === "audits" && request.method === "POST") {
     return submit(request, response);

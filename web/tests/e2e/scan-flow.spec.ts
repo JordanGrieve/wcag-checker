@@ -16,6 +16,7 @@ const presets = JSON.parse(readFileSync(new URL("../../scripts/mock-api-presets.
   running: string;
   failed: Record<"blocked-address" | "load-failed" | "site-blocked" | "timeout" | "internal", string>;
   missing: string;
+  unavailable: string;
   checks: Record<"done" | "running", { id: string }>;
 };
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -338,6 +339,23 @@ test.describe("scan flow", () => {
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  test("says scanning is unavailable when the scanner says so, on the scan box and on a scan's and a check's page", async ({
+    page,
+  }) => {
+    await scan(page, "https://unavailable.test/");
+    await expect(page.locator("#scan-problem")).toHaveText(
+      "Scanning is unavailable right now because of a problem on WCAG Checker's side, so the scan didn’t start. Try again later.",
+    );
+    for (const path of ["/scan/", "/r/", "/check/"]) {
+      await page.goto(`${path}?id=${presets.unavailable}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Scans are unavailable");
+      await expect(page.getByRole("link", { name: "see an example report" })).toHaveAttribute("href", "/example/");
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Scans are unavailable");
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    }
+  });
+
   test("after Try again, the page's heading takes focus, as the button it was on is gone", async ({ page }) => {
     let down = true;
     await page.route(`${API}/**`, (route) => (down ? route.abort("connectionrefused") : route.continue()));
@@ -569,6 +587,7 @@ test.describe("scan flow", () => {
       `/scan/?id=${presets.done["fix-groups"]}`,
       `/r/?id=${presets.done.axe}`,
       `/r/?id=${presets.failed["load-failed"]}`,
+      `/r/?id=${presets.unavailable}`,
       `/check/?id=${presets.checks.done.id}`,
       `/check/?id=${presets.checks.running.id}`,
     ]);
@@ -578,6 +597,7 @@ test.describe("scan flow", () => {
       "Fix groups fixture",
       "axe fixture",
       "The scan didn’t finish",
+      "Scans are unavailable",
       "23 failures across 4 pages on shop.test",
       "Checking pages",
     ];

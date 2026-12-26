@@ -241,6 +241,8 @@ POST /v1/audits          {"url": "https://example.com/", "turnstileToken": "..."
   413 / 411 {"error": "invalid-url", "message": "..."}  (a body over 8 KB, or of unknown length)
   429 {"error": "rate-limited", "message": "...", "limit": "address" | "site" | "daily" | "busy"},
       with Retry-After ("busy": the scanner's queue is full)
+Any /v1 path
+  503 {"error": "unavailable", "message": "..."}  (the service is up but its database isn't)
 GET /v1/audits/{id}
   200 {"id", "url", "status": "queued" | "running" | "done" | "failed",
        "stage": null | "starting-browser" | "loading-page" | "measuring",

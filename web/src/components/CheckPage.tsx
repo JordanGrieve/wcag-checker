@@ -60,6 +60,7 @@ type State =
   | { kind: "done"; check: Check; pages: CheckPageResult[] }
   | { kind: "not-found" }
   | { kind: "unreachable" }
+  | { kind: "unavailable" }
   | { kind: "gave-up" }
   | { kind: "unexpected"; status: number };
 
@@ -284,6 +285,12 @@ function Body({ state, id, onTryAgain }: { state: State; id: string; onTryAgain:
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
           <LinkedSentence words={CHECK_SENTENCES.unreachable} href={EXAMPLE_PATH} />
+        </Unavailable>
+      );
+    case "unavailable":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          <LinkedSentence words={CHECK_SENTENCES.scannerUnavailable} href={EXAMPLE_PATH} />
         </Unavailable>
       );
     case "gave-up":

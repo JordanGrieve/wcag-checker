@@ -123,6 +123,7 @@ what happens:
 | `site-limited.test` | 429 `rate-limited`, limit `site`, `Retry-After: 7200` |
 | `daily-limited.test` | 429 `rate-limited`, limit `daily`, `Retry-After: 36000` |
 | `bot-check.test` | 403 `bot-check-failed` |
+| `unavailable.test` | 503 `unavailable`, as while the service's database is down |
 
 With `"pages"` from 2 to 5 (anything but a whole number from 1 to 5 is 400 `invalid-pages`) the
 mock starts a check: the address as above, and once it finishes, up to four more pages

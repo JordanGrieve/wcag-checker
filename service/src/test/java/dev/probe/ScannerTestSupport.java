@@ -41,15 +41,15 @@ public final class ScannerTestSupport {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
-    static String jdbcUrl() {
+    public static String jdbcUrl() {
         return POSTGRES.getJdbcUrl();
     }
 
-    static String username() {
+    public static String username() {
         return POSTGRES.getUsername();
     }
 
-    static String password() {
+    public static String password() {
         return POSTGRES.getPassword();
     }
 

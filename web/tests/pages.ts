@@ -37,6 +37,7 @@ const presets = JSON.parse(readFileSync(new URL("../scripts/mock-api-presets.jso
   done: Record<string, string>;
   failed: Record<string, string>;
   missing: string;
+  unavailable: string;
   checks: Record<string, { id: string }>;
 };
 
@@ -47,6 +48,8 @@ export const SCAN_PAGES: readonly string[] = [
   `/r/?id=${presets.done["fix-groups"]}`,
   `/r/?id=${presets.failed["site-blocked"]}`,
   `/r/?id=${presets.missing}`,
+  `/r/?id=${presets.unavailable}`,
+  `/check/?id=${presets.unavailable}`,
   `/check/?id=${presets.checks.done!.id}`,
   `/check/?id=${presets.checks.running!.id}`,
   "/no-such-page/",
@@ -59,7 +62,9 @@ const ARRIVED = /^(Scanning a page|Fix groups fixture|The scan didn’t finish|N
 export async function open(page: Page, path: string) {
   await page.goto(path);
   const heading = page.getByRole("heading", { level: 1 });
-  if (/^\/(scan|r|check)\//.test(path)) await expect(heading).toHaveText(ARRIVED);
+  // A check's first heading is a running check's too, so wait for the answer's own.
+  if (path.endsWith(presets.unavailable)) await expect(heading).toHaveText("Scans are unavailable");
+  else if (/^\/(scan|r|check)\//.test(path)) await expect(heading).toHaveText(ARRIVED);
   // A running check names its pages a moment after its heading.
   if (path === `/check/?id=${presets.checks.running!.id}`) {
     await expect(page.getByRole("list", { name: "Pages" })).toBeVisible();

@@ -96,6 +96,8 @@ export type CheckResult =
   | { kind: "check"; check: Check }
   | { kind: "not-found" }
   | { kind: "unreachable" }
+  /** The service is running but can't scan or show anything: its database is down (503). */
+  | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
 /** The most pages one check may ask for, the address given included (the API refuses more with invalid-pages). */
@@ -110,12 +112,16 @@ export type SubmitResult =
   | { kind: "rate-limited"; limit: RateLimit; retryAfterSeconds: number | null }
   | { kind: "bot-check"; message: string | null }
   | { kind: "unreachable" }
+  /** The service is running but can't scan or show anything: its database is down (503). */
+  | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
 export type AuditResult =
   | { kind: "audit"; audit: Audit }
   | { kind: "not-found" }
   | { kind: "unreachable" }
+  /** The service is running but can't scan or show anything: its database is down (503). */
+  | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
 /**
@@ -188,6 +194,7 @@ export async function submitScan(
     const message = field(answer, "message");
     return { kind: "bot-check", message: typeof message === "string" && message.trim() !== "" ? message : null };
   }
+  if (isUnavailable(response.status, answer)) return { kind: "unavailable" };
   return { kind: "unexpected", status: response.status };
 }
 
@@ -230,8 +237,15 @@ async function getJson(
     return { kind: "unreachable" };
   }
   if (response.status === 404) return { kind: "not-found" };
+  const body = await jsonOrNull(response);
+  if (isUnavailable(response.status, body)) return { kind: "unavailable" };
   if (response.status !== 200) return { kind: "unexpected", status: response.status };
-  return { kind: "body", body: await jsonOrNull(response) };
+  return { kind: "body", body };
+}
+
+/** The service's own 503, told from one its host sends for it (which has no such body). */
+function isUnavailable(status: number, answer: unknown): boolean {
+  return status === 503 && field(answer, "error") === "unavailable";
 }
 
 /** The GET body, checked field by field; null when it isn't the contract's shape. */
