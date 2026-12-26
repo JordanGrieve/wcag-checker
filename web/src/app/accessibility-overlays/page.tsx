@@ -190,7 +190,7 @@ export default function Overlays() {
       <section className="band band-deep band-call" aria-labelledby="start-heading">
         <div className="container">
           <h2 id="start-heading">Start by measuring your main pages</h2>
-          <ButtonLink size="large" className="wide-on-phone" href={scanOn ? "/#scan-url" : EXAMPLE_PATH}>
+          <ButtonLink size="large" href={scanOn ? "/#scan-url" : EXAMPLE_PATH}>
             {scanOn ? "Scan a page" : "See an example report"}
           </ButtonLink>
         </div>

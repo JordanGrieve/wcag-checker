@@ -156,12 +156,10 @@ test.describe("example report", () => {
       await expect(item.locator('a[href^="#finding-"]')).toHaveCount(group.findings.length);
     }
     await expect(items.nth(0).locator(".fix-headline")).toHaveText("Grey text #777777: no single replacement colour");
-    await expect(items.nth(0).locator(".unavailable")).toHaveText(/^No shared AA or AAA colour\. No one colour works/);
+    await expect(items.nth(0).locator(".fix-gap")).toHaveText(/^No shared AA or AAA colour\. No one colour works/);
     await expect(items.nth(1).locator(".fix-headline")).toHaveText("Lighten blue-grey text #9397ab to #abb0c4 (AAA)");
     await expect(items.nth(1)).toContainText("the lowest contrast was 7.04:1");
-    await expect(items.nth(3).locator(".unavailable")).toContainText(
-      "No shared AAA colour. A shared colour was computed",
-    );
+    await expect(items.nth(3).locator(".fix-gap")).toContainText("No shared AAA colour. A shared colour was computed");
   });
 
   test("draws each swatch in the report's colours, with the colours written beside it", async ({ page }) => {
@@ -170,6 +168,11 @@ test.describe("example report", () => {
     // The text before and after, named for screen readers with their colours, then the full samples.
     await expect(group.locator('[data-role="now-tile"] canvas')).toHaveAttribute("data-ink", "#9397ab");
     await expect(group.locator('[data-role="fix-tile"] canvas')).toHaveAttribute("data-ink", "#abb0c4");
+    // The numbers in words: before, after, what the level needs, and which level the CSS is for.
+    await expect(group.locator(".fix-samples")).toContainText("Now 5.24:1");
+    await expect(group.locator(".fix-samples")).toContainText("AAA fix 7.04:1");
+    await expect(group.locator(".fix-samples")).toContainText("AAA needs 7:1. Numbers are the lowest measured.");
+    await expect(group.locator(".css-line")).toContainText("AAA, stronger contrast: 7.04:1");
     await group.getByText("Colours and ratios").click();
     const now = group.locator('[data-role="now"] canvas').first();
     const fix = group.locator('[data-role="fix"] canvas').first();
@@ -319,9 +322,54 @@ test.describe("example report", () => {
   test("copies the CSS fix line", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/example/fix-groups/?tab=fix-first");
-    await page.getByRole("button", { name: "Copy CSS, AAA colour for #9397ab" }).click();
-    await expect(page.locator('[data-group-id="contrast-9397ab-aaa"] .copy-status')).toHaveText("Copied.");
+    const button = page.getByRole("button", { name: "Copy CSS, AAA colour for #9397ab" });
+    const before = (await button.boundingBox())!;
+    await button.click();
+    // The button says so, no wider or narrower than it was, and nothing is written under it.
+    const group = page.locator('[data-group-id="contrast-9397ab-aaa"]');
+    const copied = group.getByRole("button", { name: "Copied, AAA colour for #9397ab" });
+    await expect(copied).toHaveText("Copied");
+    expect((await copied.boundingBox())!.width).toBeCloseTo(before.width, 0);
+    await expect(group.getByRole("status")).toHaveClass("visually-hidden");
+    await expect(group.getByRole("status")).toHaveText("Copied.");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("color: #abb0c4;");
+  });
+
+  test("copies in a browser with no Clipboard API, such as one inside another app", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(() => {
+      (window as unknown as { real: Clipboard }).real = navigator.clipboard;
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+    });
+    await page.goto("/example/fix-groups/?tab=fix-first");
+    await page.getByRole("button", { name: "Copy CSS, AAA colour for #9397ab" }).click();
+    const copied = page.getByRole("button", { name: "Copied, AAA colour for #9397ab" });
+    await expect(copied).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { real: Clipboard }).real.readText())).toBe(
+      "color: #abb0c4;",
+    );
+    await expect(page.locator("textarea")).toHaveCount(0);
+  });
+
+  test("says in red, at 7:1, when a copy fails", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+      document.execCommand = () => false;
+    });
+    await page.goto("/example/fix-groups/");
+    await page.getByRole("button", { name: "Copy prompt, for your agent" }).click();
+    const prompt = page.locator(".agent-prompt").getByText(/^Couldn't copy\. Press Show the prompt/);
+    await expect(prompt).toBeVisible();
+    await page.goto("/example/fix-groups/?tab=fix-first");
+    await page.getByRole("button", { name: "Copy CSS, AAA colour for #9397ab" }).click();
+    const css = page.getByText("Couldn't copy: select the text and copy it by hand.");
+    await expect(css).toBeVisible();
+    const { ink, ground } = await css.evaluate((el) => ({
+      ink: getComputedStyle(el).color,
+      ground: getComputedStyle(el).backgroundColor,
+    }));
+    expect(ink).toBe("rgb(155, 28, 28)");
+    expect(contrast(ink, ground)).toBeGreaterThanOrEqual(7);
   });
 
   test("never shows a verdict, a score or a percentage", async ({ page }) => {
@@ -379,7 +427,7 @@ test.describe("the prompt for an agent", () => {
     await expect(copy).toHaveText("Copied");
     await expect(copy.locator("svg")).toHaveCount(0);
     await expect(copy).toHaveClass(/button-copied/);
-    await expect(agent.locator(".copy [role=status]")).toHaveText("Prompt copied.");
+    await expect(agent.locator(".agent-prompt-status")).toHaveText("You copied the prompt.");
     // Windows' clipboard hands text back with \r\n line ends.
     const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
     expect(copied.startsWith("# Fix the accessibility problems found on Demo page\\: shared colours\n")).toBe(true);
@@ -418,17 +466,41 @@ test.describe("the prompt for an agent", () => {
         }),
       );
 
-  for (const width of [1280, 768, 390, 320]) {
-    test(`at ${width}px wide, its three buttons are one under another, all one width`, async ({ page }) => {
+  test("beside its words, its three buttons are one under another, all one width", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/example/fix-groups/");
+    const buttons = await promptButtons(page);
+    expect(buttons).toHaveLength(3);
+    for (const [index, button] of buttons.entries()) {
+      expect(Math.round(button.left)).toBe(Math.round(buttons[0]!.left));
+      expect(Math.round(button.width)).toBe(Math.round(buttons[0]!.width));
+      if (index > 0) expect(button.top).toBeGreaterThan(buttons[index - 1]!.top + buttons[index - 1]!.height);
+    }
+  });
+
+  for (const width of [768, 390, 320]) {
+    test(`at ${width}px wide, each button is as wide as its words, with even room round them`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/example/fix-groups/");
-      const buttons = await promptButtons(page);
-      expect(buttons).toHaveLength(3);
-      for (const [index, button] of buttons.entries()) {
-        expect(Math.round(button.left)).toBe(Math.round(buttons[0]!.left));
-        expect(Math.round(button.width)).toBe(Math.round(buttons[0]!.width));
-        if (index > 0) expect(button.top).toBeGreaterThan(buttons[index - 1]!.top + buttons[index - 1]!.height);
-      }
+      const [download, copy, show] = await promptButtons(page);
+      expect(copy!.width).toBeLessThan(download!.width);
+      expect(show!.width).toBeLessThan(download!.width);
+      expect(Math.round(download!.left)).toBe(Math.round((await page.locator(".agent-prompt h2").boundingBox())!.x));
+      // As much room under the last button as over the heading.
+      const { over, under } = await page.locator(".agent-prompt").evaluate((band) => {
+        const box = band.getBoundingClientRect();
+        const last = [...band.querySelectorAll("button")].at(-1)!.getBoundingClientRect();
+        return {
+          over: band.querySelector("h2")!.getBoundingClientRect().top - box.top,
+          under: box.bottom - last.bottom,
+        };
+      });
+      expect(Math.abs(under - over)).toBeLessThanOrEqual(1);
+      // Its status has its line already: nothing moves when it speaks.
+      const height = (await page.locator(".agent-prompt").boundingBox())!.height;
+      await page.getByRole("button", { name: "Download accessibility-fixes.md" }).click();
+      await expect(page.locator(".agent-prompt").getByText("Downloaded accessibility-fixes.md.")).toBeVisible();
+      expect((await page.locator(".agent-prompt").boundingBox())!.height).toBeCloseTo(height, 0);
     });
   }
 

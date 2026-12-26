@@ -5,13 +5,12 @@
 // the findings it holds. The full samples, with their colours and ratios written out, open
 // under "Colours and ratios". A group with no single fix says so, and why.
 import { groupClears, groupViews, type GroupView } from "@/lib/derive";
-import { criterionLabel, plural, ruleHelpLinkText } from "@/lib/words";
+import { criterionLabel, fixLevelLabel, plural, ruleHelpLinkText } from "@/lib/words";
 import { CopyButton } from "./CopyButton";
 import { FixSamples } from "./FixSamples";
 import { Swatch } from "./Swatch";
 import { LevelTag } from "./ui/Tag";
 import { ButtonLink } from "./ui/Button";
-import { Unavailable } from "./ui/Unavailable";
 
 export function FixFirstView({ groups, problem }: { groups: GroupView[]; problem: string | null }) {
   return (
@@ -70,7 +69,10 @@ function Group({ group }: { group: GroupView }) {
         </p>
         <FixSamples group={group} />
         {group.kind === "contrast" ? <ContrastGroup group={group} /> : <RuleGroup group={group} />}
-        <Members group={group} />
+        <div className="fix-actions">
+          {group.kind === "contrast" && <ColoursAndRatios group={group} />}
+          <Members group={group} />
+        </div>
       </div>
     </>
   );
@@ -81,45 +83,53 @@ function ContrastGroup({ group }: { group: Extract<GroupView, { kind: "contrast"
     <>
       {group.fixes.map((fix) => (
         <p key={fix.level} className="css-line group-fix" data-level={fix.level}>
+          <span className="css-label">
+            {fixLevelLabel(fix.level)}: {fix.ratio}
+          </span>{" "}
           <code>{fix.css}</code>{" "}
           <CopyButton text={fix.css} label="Copy CSS" context={`${fix.level} colour for ${group.ink}`} />
         </p>
       ))}
       {group.unavailable.map((gap) => (
-        <Unavailable key={gap.levels}>
-          No shared {gap.levels} colour. {gap.reason}
-        </Unavailable>
+        <p key={gap.levels} className="fix-gap">
+          <strong>No shared {gap.levels} colour.</strong> {gap.reason}
+        </p>
       ))}
-      <details className="fix-more">
-        <summary>Colours and ratios</summary>
-        {/* One row per background: the text as it is now, then each fix on the same background. */}
-        <div className="swatch-compare">
-          {group.now.map((now, index) => (
-            <div key={now.ground} className="swatch-pair">
-              <span data-role="now">
-                <Swatch {...now} />
-              </span>
-              {group.fixes.map((fix) => {
-                const after = fix.swatches[index];
-                return after === undefined ? null : (
-                  <span key={fix.level} className="swatch-after" data-role="fix" data-level={fix.level}>
-                    <span className="swatch-arrow" aria-hidden="true">
-                      →
-                    </span>
-                    <Swatch {...after} />
-                  </span>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        {group.fixes.map((fix) => (
-          <p key={fix.level} className="fix-verified">
-            {fix.level}: {fix.verified}
-          </p>
-        ))}
-      </details>
     </>
+  );
+}
+
+function ColoursAndRatios({ group }: { group: Extract<GroupView, { kind: "contrast" }> }) {
+  return (
+    <details className="fix-more">
+      <summary>Colours and ratios</summary>
+      {/* One row per background: the text as it is now, then each fix on the same background. */}
+      <div className="swatch-compare">
+        {group.now.map((now, index) => (
+          <div key={now.ground} className="swatch-pair">
+            <span data-role="now">
+              <Swatch {...now} />
+            </span>
+            {group.fixes.map((fix) => {
+              const after = fix.swatches[index];
+              return after === undefined ? null : (
+                <span key={fix.level} className="swatch-after" data-role="fix" data-level={fix.level}>
+                  <span className="swatch-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <Swatch {...after} />
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {group.fixes.map((fix) => (
+        <p key={fix.level} className="fix-verified">
+          {fix.level}: {fix.verified}
+        </p>
+      ))}
+    </details>
   );
 }
 
@@ -150,7 +160,7 @@ function Members({ group }: { group: GroupView }) {
   if (only !== undefined) {
     return (
       <p className="fix-links">
-        <ButtonLink href={`#${only.anchor}`} size="small">
+        <ButtonLink href={`#${only.anchor}`}>
           See it<span className="visually-hidden">: {only.element}</span>
         </ButtonLink>
       </p>

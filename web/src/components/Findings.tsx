@@ -38,6 +38,7 @@ import type { ViewPage } from "@/lib/view-page";
 import {
   EXEMPT_TEXT,
   contrastProblem,
+  fixLevelLabel,
   formatRatio,
   formatRequired,
   humanLookAt,
@@ -65,7 +66,6 @@ import { Swatch } from "./Swatch";
 import { Button } from "./ui/Button";
 import { Pause } from "./ui/Pause";
 import { LevelTag } from "./ui/Tag";
-import { Unavailable } from "./ui/Unavailable";
 
 interface Props {
   report: Report;
@@ -368,6 +368,9 @@ function FindingBrief({ entry, subject }: { entry: Entry; subject: string }) {
           </ul>
           {f.fixes.map((fix) => (
             <p key={fix.level} className="css-line">
+              <span className="css-label">
+                {fixLevelLabel(fix.level)}: {formatRatio(fix.measuredRatio)}
+              </span>{" "}
               <code>{fix.css}</code>{" "}
               <CopyButton text={fix.css} label="Copy CSS" context={`${fix.level} fix for ${subject}`} />
             </p>
@@ -375,7 +378,9 @@ function FindingBrief({ entry, subject }: { entry: Entry; subject: string }) {
           {keyedTexts(
             f.unavailableFixes.map((gap) => `No ${gap.level} fix shown. ${unavailableFixReason(gap.reason)}`),
           ).map(({ key, text }) => (
-            <Unavailable key={key}>{text}</Unavailable>
+            <p key={key} className="fix-gap">
+              {text}
+            </p>
           ))}
         </>
       );

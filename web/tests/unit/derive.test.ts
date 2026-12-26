@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countsFor, groupView, groupViews, type ContrastGroupView, type RuleGroupView } from "@/lib/derive";
+import { contrastNeeds } from "@/lib/words";
 import { fixtureJson } from "../fixtures";
 
 describe("countsFor", () => {
@@ -69,6 +70,7 @@ describe("groupViews", () => {
         level: "AAA",
         colour: "#abb0c4",
         css: "color: #abb0c4;",
+        ratio: "7.04:1",
         swatches: [
           { ink: "#abb0c4", ground: "#151825", title: "AAA fix", ratio: null, text: "Work" },
           { ink: "#abb0c4", ground: "#161826", title: "AAA fix", ratio: null, text: "Last updated" },
@@ -99,6 +101,26 @@ describe("groupViews", () => {
     expect(view.unavailable).toEqual([
       { levels: "AAA", reason: expect.stringContaining("didn't reach the level on every item") },
     ]);
+  });
+
+  it("samples the group's lowest contrast, before and after, with what the level needs", () => {
+    const audit = groupViews(fixtureJson("audit"));
+    // The lowest of the three is on #f5f5f5, not on the first ground.
+    expect((audit.find((g) => g.id === "contrast-777777-aa") as ContrastGroupView).sample).toEqual({
+      now: expect.objectContaining({ ink: "#777777", ground: "#f5f5f5", ratio: "4.10:1" }),
+      fixed: expect.objectContaining({ ink: "#707070", ground: "#f5f5f5", ratio: "4.54:1" }),
+      needs: "AA needs 4.5:1",
+    });
+    // No shared colour: only the text as it is now.
+    const none = groupViews(fixtureJson("fix-groups")).find((g) => g.id === "contrast-777777-aa") as ContrastGroupView;
+    expect(none.sample).toMatchObject({ now: { ratio: "2.33:1" }, fixed: null, needs: "AA needs 4.5:1" });
+    const aaa = groupViews(fixtureJson("fix-groups")).find((g) => g.id === "contrast-9397ab-aaa") as ContrastGroupView;
+    expect(aaa.sample).toMatchObject({ now: { ratio: "5.24:1" }, fixed: { ratio: "7.04:1" }, needs: "AAA needs 7:1" });
+  });
+
+  it("says large text's lower number when a group holds both sizes", () => {
+    expect(contrastNeeds("AA", [3, 4.5, 4.5])).toBe("AA needs 4.5:1, or 3:1 for large text");
+    expect(contrastNeeds("AAA", [4.5])).toBe("AAA needs 4.5:1");
   });
 
   it("describes translucent ink in words", () => {
