@@ -10,7 +10,7 @@ import { countsFor } from "./derive";
 import { entriesFor, type Entry } from "./findings";
 import { codeSpan, escapeInline, numberedFindingMarkdown, urlText, type SharedColour } from "./markdown";
 import type { Report } from "./report";
-import { colourCode, formatRatio, formatScanDate, plural } from "./words";
+import { colourCode, formatRatio, formatScanDate, plural, pluralWord } from "./words";
 
 /** The file's name: accessibility-fixes-<host>.md, or accessibility-fixes.md without a host. */
 export function agentPromptFileName(report: Report): string {
@@ -48,12 +48,17 @@ function sharedColours(report: Report, failed: Entry[]) {
   const numbers = new Map<unknown, number>(failed.map((entry, index) => [entry.item.finding, index + 1]));
   const byNumber = new Map<number, SharedColour[]>();
   const lines: string[] = [];
-  for (const group of report.fixGroups) {
-    if (group.contrast === null || group.count < 2 || group.contrast.fixes.length === 0) continue;
-    const items = group.findings
+  const itemsOf = (group: Report["fixGroups"][number]) =>
+    group.findings
       .map((index) => numbers.get(report.failed[index]))
       .filter((n) => n !== undefined)
       .sort((a, b) => a - b);
+  for (const group of report.fixGroups) {
+    if (group.contrast === null || group.count < 2 || group.contrast.fixes.length === 0) continue;
+    const { ink } = group.contrast;
+    const items = itemsOf(group);
+    // The engine groups by level too, so one ink can be in two groups, each with its own colours.
+    const elsewhere = report.fixGroups.filter((other) => other !== group && other.contrast?.ink === ink);
     lines.push(`- Text colour ${codeSpan(colourCode(group.contrast.ink))}, in items ${items.join(", ")}:`);
     for (const fix of group.contrast.fixes) {
       lines.push(
@@ -62,6 +67,12 @@ function sharedColours(report: Report, failed: Entry[]) {
     }
     for (const gap of group.contrast.unavailableFixes) {
       lines.push(`  - ${gap.level}: no one colour was found for all of them. Use each item's own where it has one.`);
+    }
+    if (elsewhere.length > 0) {
+      const others = elsewhere.flatMap(itemsOf).sort((a, b) => a - b);
+      lines.push(
+        `  - The same text colour also fails in ${pluralWord(others.length, "item", "items")} ${others.join(", ")}, measured apart from these. If one place in the code sets it for all of them, choose a colour that reaches the contrast every one of them requires.`,
+      );
     }
     const shared = group.contrast.fixes.map((fix) => ({ level: fix.level, css: `color: ${fix.colour};` }));
     for (const item of items) byNumber.set(item, shared);

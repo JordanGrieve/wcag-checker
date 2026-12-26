@@ -77,6 +77,19 @@ describe("agentPrompt", () => {
     }
   });
 
+  it("says when the same text colour also fails in another group, with a fix of its own", () => {
+    const report = fixtureJson("fix-groups");
+    // As when small text fails at AA and large text in the same colour only at AAA.
+    const [first, second] = report.fixGroups.filter((g) => g.contrast !== null && g.contrast.fixes.length > 0);
+    second!.contrast!.ink = first!.contrast!.ink;
+    const shared = section(agentPrompt(report), "Colours to change once");
+    const items = [...shared.matchAll(/^- Text colour .*, in items ([\d, ]+):$/gm)].map((m) => m[1]);
+    expect(items).toHaveLength(2);
+    expect(shared).toContain(`The same text colour also fails in items ${items[1]}, measured apart from these.`);
+    expect(shared).toContain(`The same text colour also fails in items ${items[0]}, measured apart from these.`);
+    expect(agentPrompt(fixtureJson("fix-groups"))).not.toContain("The same text colour also fails");
+  });
+
   it("lists no shared colours when each fix is for one failure", () => {
     expect(agentPrompt(fixtureJson("reveal"))).not.toContain("\n## Colours to change once");
   });
