@@ -154,22 +154,37 @@ function evidenceLines(item: DetailFinding): string[] {
   }
 }
 
-/** The fix, if Probe computed one; for the rest, what a person should do or where to read more. */
-function fixLines(item: DetailFinding): string[] {
+/** A colour that fixes several findings at one level, given once by the list they are in. */
+export interface SharedColour {
+  level: "AA" | "AAA";
+  css: string;
+}
+
+/**
+ * The fix, if Probe computed one; for the rest, what a person should do or where to read more.
+ * At a level with a `shared` colour, that one is given instead of the finding's own: its own is
+ * the smallest change for its background alone, and can be too little on another's.
+ */
+function fixLines(item: DetailFinding, shared: readonly SharedColour[] = []): string[] {
   switch (item.kind) {
     case "contrast": {
       const f = item.finding;
       if (item.state === "exempt") {
         return ["WCAG doesn't require contrast here: it is text in a disabled control. No fix is needed."];
       }
-      const lines: string[] = [];
-      if (f.fixes.length > 0) {
-        lines.push("Each colour was applied in the page and measured again:", "");
-        for (const fix of f.fixes) {
+      const lines = shared.map(
+        ({ level, css }) => `- ${level}: ${codeSpan(css)}, the colour it shares with other items (listed once, above)`,
+      );
+      const isShared = (level: string) => shared.some((colour) => colour.level === level);
+      const own = f.fixes.filter((fix) => !isShared(fix.level));
+      if (own.length > 0) {
+        if (lines.length > 0) lines.push("", "For this item alone, applied in the page and measured again:", "");
+        else lines.push("Each colour was applied in the page and measured again:", "");
+        for (const fix of own) {
           lines.push(`- ${fix.level}: ${codeSpan(fix.css)} reaches ${formatRatio(fix.measuredRatio)}`);
         }
       }
-      for (const gap of f.unavailableFixes) {
+      for (const gap of f.unavailableFixes.filter((g) => !isShared(g.level))) {
         lines.push(...(lines.length > 0 ? [""] : []), `No ${gap.level} fix shown. ${unavailableFixReason(gap.reason)}`);
       }
       return lines.length > 0 ? lines : ["No fix was computed."];
@@ -215,11 +230,20 @@ export function findingMarkdown(item: DetailFinding, page: PageContext): string 
  * The finding as one of a numbered list from one page (lib/agent-prompt.ts), without the page
  * and scan date, which the list states once.
  */
-export function numberedFindingMarkdown(item: DetailFinding, number: number): string {
-  return findingSection(item, null, `${number}. ${escapeInline(findingTitle(item))}`);
+export function numberedFindingMarkdown(
+  item: DetailFinding,
+  number: number,
+  shared: readonly SharedColour[] = [],
+): string {
+  return findingSection(item, null, `${number}. ${escapeInline(findingTitle(item))}`, shared);
 }
 
-function findingSection(item: DetailFinding, page: PageContext | null, heading: string): string {
+function findingSection(
+  item: DetailFinding,
+  page: PageContext | null,
+  heading: string,
+  shared: readonly SharedColour[] = [],
+): string {
   const lines = [
     `### ${heading}`,
     "",
@@ -233,7 +257,7 @@ function findingSection(item: DetailFinding, page: PageContext | null, heading: 
     "",
     item.kind === "contrast" && item.state !== "exempt" ? "**Fix:**" : "**What to do:**",
     "",
-    ...fixLines(item),
+    ...fixLines(item, shared),
   ];
   return `${lines.join("\n")}\n`;
 }
