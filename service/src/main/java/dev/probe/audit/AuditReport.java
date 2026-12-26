@@ -564,6 +564,9 @@ public record AuditReport(
     /**
      * @param criteria the WCAG success criteria missed: 1.4.3 (AA) and/or 1.4.6 (AAA)
      * @param ink the text colour as painted, #rrggbb or #rrggbbaa when translucent
+     * @param inkProperty the CSS property that sets that colour: "color", or
+     *     "-webkit-text-fill-color" when that overrides it. Said for text with no fix of its own
+     *     too, because a colour shared with other text still has to be set with it
      * @param ground the worst ground pixel behind the text
      * @param ratio ink against that ground
      * @param fixes colours that meet each missed level, re-measured in the page
@@ -580,6 +583,7 @@ public record AuditReport(
             int fontWeight,
             boolean largeText,
             String ink,
+            String inkProperty,
             String ground,
             double ratio,
             double requiredAa,
@@ -591,8 +595,8 @@ public record AuditReport(
             About about) {
 
         public ContrastFinding withBox(Box newBox) {
-            return new ContrastFinding(probe, criteria, selector, text, fontSizePx, fontWeight, largeText, ink, ground,
-                    ratio, requiredAa, requiredAaa, exemption, fixes, unavailableFixes, newBox, about);
+            return new ContrastFinding(probe, criteria, selector, text, fontSizePx, fontWeight, largeText, ink,
+                    inkProperty, ground, ratio, requiredAa, requiredAaa, exemption, fixes, unavailableFixes, newBox, about);
         }
     }
 

@@ -35,8 +35,9 @@
      data-expect-fix-aa="#767676" data-expect-fix-aaa="#595959"
      style="color: #000; -webkit-text-fill-color: #999">Filled grey</p>
 
+  <!-- No fix of its own, but it still names the property its colour is set with (data-expect-property). -->
   <p data-case="at 20% opacity no colour can reach either level"
-     data-expect-state="failed" data-expect-criteria="1.4.3 1.4.6"
+     data-expect-state="failed" data-expect-criteria="1.4.3 1.4.6" data-expect-property="color"
      data-expect-fix-aa="none" data-expect-fix-aaa="none"
      data-expect-unavailable="AA:unreachable-by-colour AAA:unreachable-by-colour"
      style="opacity: 0.2">Ghost text</p>

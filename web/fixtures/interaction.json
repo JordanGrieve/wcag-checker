@@ -9,10 +9,10 @@
     "requestedUrl" : "file:///probe/test-pages/probes/selftest/interaction.html",
     "finalUrl" : "file:///probe/test-pages/probes/selftest/interaction.html",
     "title" : "Interaction fixture",
-    "scannedAt" : "2026-11-28T14:12:48.364882400Z"
+    "scannedAt" : "2026-12-26T18:20:54.526417200Z"
   },
   "conditions" : {
-    "browser" : "Chromium 156.0.8078.4",
+    "browser" : "Chromium 161.0.8219.4",
     "viewportWidth" : 1280,
     "viewportHeight" : 720,
     "colorScheme" : "light",
@@ -31,7 +31,7 @@
     "needsHuman" : 0,
     "exempt" : 0,
     "notTested" : 4,
-    "measuredWithoutFailure" : 19
+    "measuredWithoutFailure" : 21
   },
   "failed" : [ {
     "probe" : "contrast",
@@ -42,6 +42,7 @@
     "fontWeight" : 400,
     "largeText" : false,
     "ink" : "#0000ee",
+    "inkProperty" : "color",
     "ground" : "#222222",
     "ratio" : 1.6929809328498018,
     "requiredAa" : 4.5,
@@ -79,7 +80,7 @@
   "exempt" : [ ],
   "notTested" : [ {
     "probe" : "contrast",
-    "selector" : "html > body > div:nth-of-type(1) > p:nth-of-type(5) > label > span",
+    "selector" : "html > body > div:nth-of-type(1) > p:nth-of-type(6) > label > span",
     "text" : "where you live now",
     "reason" : "visually-hidden"
   }, {
@@ -244,6 +245,19 @@
         }
       }, {
         "index" : 11,
+        "selector" : "html > body > div:nth-of-type(1) > p:nth-of-type(2) > a",
+        "html" : "<a class=\"strong\" href=\"#v\" data-case=\"a link that wraps past a bold word beside it on its first line is not covered by that word\" data-expect-none=\"focus-not-obscured focus-partly-obscured\">ab cd</a>",
+        "name" : "ab cd",
+        "role" : "link",
+        "frame" : false,
+        "box" : {
+          "x" : 16.0,
+          "y" : 1002.0,
+          "width" : 193.53125,
+          "height" : 43.0
+        }
+      }, {
+        "index" : 12,
         "selector" : "html > body > div:nth-of-type(1) > a:nth-of-type(4)",
         "html" : "<a class=\"strong\" href=\"#a\" style=\"top: 3000px\" data-case=\"a link far down the page, from which focus jumps back up\" data-expect-none=\"focus-order-jump\">Far down</a>",
         "name" : "Far down",
@@ -256,7 +270,7 @@
           "height" : 24.0
         }
       }, {
-        "index" : 12,
+        "index" : 13,
         "selector" : "html > body > div:nth-of-type(1) > a:nth-of-type(5)",
         "html" : "<a class=\"strong\" href=\"#b\" style=\"top: 400px\" data-case=\"focus jumping back up more than a window's height needs a human (2.4.3, A)\" data-expect-rule=\"focus-order-jump\" data-expect-state=\"needs-human\">Back up</a>",
         "name" : "Back up",
@@ -269,7 +283,7 @@
           "height" : 24.0
         }
       }, {
-        "index" : 13,
+        "index" : 14,
         "selector" : "html > body > div:nth-of-type(1) > a:nth-of-type(6)",
         "html" : "<a href=\"#c\" style=\"top: 520px; cursor: pointer\" class=\"strong\" data-case=\"a link with a pointer cursor is reached by Tab, so it is not pointer-only\" data-expect-none=\"pointer-only\">Ordinary link</a>",
         "name" : "Ordinary link",
@@ -282,7 +296,7 @@
           "height" : 24.0
         }
       }, {
-        "index" : 14,
+        "index" : 15,
         "selector" : "#email",
         "html" : "<input id=\"email\" class=\"strong\" aria-label=\"Your address\" data-case=\"a field whose name leaves out its visible label fails field-label-in-name (2.5.3, A)\" data-expect-rule=\"field-label-in-name\" data-expect-state=\"failed\" style=\"\">",
         "name" : "Your address",
@@ -295,7 +309,7 @@
           "height" : 21.0
         }
       }, {
-        "index" : 15,
+        "index" : 16,
         "selector" : "#surname",
         "html" : "<input id=\"surname\" class=\"strong\" aria-label=\"Surname\" data-case=\"a name may leave out required and an asterisk\" data-expect-none=\"field-label-in-name\" style=\"\">",
         "name" : "Surname",
@@ -308,7 +322,7 @@
           "height" : 21.0
         }
       }, {
-        "index" : 16,
+        "index" : 17,
         "selector" : "#story",
         "html" : "<textarea id=\"story\" class=\"strong\" aria-label=\"Problem\" data-case=\"a long label left out of the name needs a human (2.5.3, A)\" data-expect-rule=\"field-label-in-name\" data-expect-state=\"needs-human\" style=\"\"></textarea>",
         "name" : "Problem",
@@ -321,7 +335,7 @@
           "height" : 36.0
         }
       }, {
-        "index" : 17,
+        "index" : 18,
         "selector" : "#city",
         "html" : "<input id=\"city\" class=\"strong\" data-case=\"a label's visually hidden words are not part of what people see\" data-expect-none=\"field-label-in-name\" style=\"\">",
         "name" : "City where you live now",
@@ -334,7 +348,7 @@
           "height" : 21.0
         }
       }, {
-        "index" : 18,
+        "index" : 19,
         "selector" : "html > body > div:nth-of-type(1) > details > summary",
         "html" : "<summary class=\"strong\">More options</summary>",
         "name" : "More options",
@@ -347,7 +361,7 @@
           "height" : 24.0
         }
       }, {
-        "index" : 19,
+        "index" : 20,
         "selector" : "html > body > div:nth-of-type(2) > a",
         "html" : "<a class=\"strong\" href=\"#d\" style=\"position: absolute; top: 40px; left: 16px;\" data-case=\"a link in the fixed bar is drawn on top, so nothing covers it\" data-expect-none=\"focus-not-obscured focus-partly-obscured\">In the bar</a>",
         "name" : "In the bar",

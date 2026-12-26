@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countsFor, groupView, groupViews, type ContrastGroupView, type RuleGroupView } from "@/lib/derive";
 import { contrastNeeds } from "@/lib/words";
-import { fixtureJson } from "../fixtures";
+import { fixtureJson, withoutInkProperty } from "../fixtures";
 
 describe("countsFor", () => {
   it("adds contrast, axe-core, the keyboard and voice checks and the reflow check together, per state", () => {
@@ -120,6 +120,22 @@ describe("groupViews", () => {
 
   it("gives CSS that works where the text colour comes from -webkit-text-fill-color", () => {
     const report = fixtureJson("fix-groups");
+    const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
+    const cssWhen = (count: number) => {
+      group.findings.slice(0, count).forEach((index) => {
+        // No fix of its own: the finding still says which property the shared colour needs.
+        report.failed[index]!.inkProperty = "-webkit-text-fill-color";
+        report.failed[index]!.fixes = [];
+      });
+      return (groupView(report, group) as ContrastGroupView).fixes[0]?.css;
+    };
+    expect(cssWhen(0)).toBe("color: #abb0c4;");
+    expect(cssWhen(1)).toBe("-webkit-text-fill-color: #abb0c4; color: #abb0c4;");
+    expect(cssWhen(group.count)).toBe("-webkit-text-fill-color: #abb0c4;");
+  });
+
+  it("takes the property from the fixes in a report from before findings gave it", () => {
+    const report = withoutInkProperty(fixtureJson("fix-groups"));
     const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
     const cssWhen = (count: number) => {
       group.findings.slice(0, count).forEach((index) => {

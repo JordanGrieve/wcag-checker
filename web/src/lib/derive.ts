@@ -258,11 +258,17 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
 
 /**
  * The CSS property that sets a finding's text colour: `-webkit-text-fill-color` where the page has
- * one, as `color` does nothing under it. The report says which only in the finding's own fixes, so
- * without one this is the usual `color`.
+ * one, as `color` does nothing under it. Null when the report can't say: before December 2026 a
+ * report gave it only in the finding's own fixes, and some findings have none.
  */
+export function knownInkProperty(finding: ContrastFinding): string | null {
+  const { inkProperty: reported }: { inkProperty?: string } = finding;
+  return reported ?? finding.fixes[0]?.property ?? null;
+}
+
+/** The property to write in CSS: the usual `color` when the report can't say. */
 export function inkProperty(finding: ContrastFinding): string {
-  return finding.fixes[0]?.property ?? "color";
+  return knownInkProperty(finding) ?? "color";
 }
 
 /** The group's worst text now, and with its first fix, with the contrast that level needs. */

@@ -383,6 +383,7 @@ public class ContrastAudit {
                 text.fontWeight(),
                 text.largeText(),
                 text.ink().hex(),
+                text.inkProperty(),
                 text.worstGround().hex(),
                 text.worstRatio(),
                 text.aa().required(),

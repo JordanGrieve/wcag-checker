@@ -81,7 +81,7 @@ class FindingKeyTest {
     void fallsBackToTheRuleIdWithoutAbout() {
         ContrastFinding grey = Reports.grey777();
         ContrastFinding noAbout = new ContrastFinding(grey.probe(), grey.criteria(), grey.selector(), grey.text(),
-                grey.fontSizePx(), grey.fontWeight(), grey.largeText(), grey.ink(), grey.ground(), grey.ratio(),
+                grey.fontSizePx(), grey.fontWeight(), grey.largeText(), grey.ink(), grey.inkProperty(), grey.ground(), grey.ratio(),
                 grey.requiredAa(), grey.requiredAaa(), grey.exemption(), grey.fixes(), grey.unavailableFixes(), null, null);
         RuleFinding rule = Reports.rule("made-up-rule", "1.1.1", "A", "img", null, List.of());
 

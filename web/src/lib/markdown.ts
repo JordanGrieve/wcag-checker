@@ -4,7 +4,7 @@
 // Everything that came from the scanned page (its text, selectors, markup, URL, title) is
 // untrusted: it is escaped, or put in a code span or block whose fence is longer than any run
 // of backticks inside it, so it can't add formatting, links, images, @mentions or #references.
-import { inkProperty } from "./derive";
+import { inkProperty, knownInkProperty } from "./derive";
 import type { DetailFinding } from "./findings";
 import { findingLevel } from "./findings";
 import {
@@ -173,9 +173,11 @@ function fixLines(item: DetailFinding, shared: readonly SharedColour[] = []): st
       if (item.state === "exempt") {
         return ["WCAG doesn't require contrast here: it is text in a disabled control. No fix is needed."];
       }
-      // The report names the property only beside a fix of the finding's own.
+      // An older report names the property only beside a fix of the finding's own.
       const unsure =
-        f.fixes.length > 0 ? "" : ". If the page sets `-webkit-text-fill-color` on this text, set that instead";
+        knownInkProperty(f) !== null
+          ? ""
+          : ". If the page sets `-webkit-text-fill-color` on this text, set that instead";
       const lines = shared.map(
         ({ level, colour }) =>
           `- ${level}: ${codeSpan(`${inkProperty(f)}: ${colour};`)}, the colour it shares with other items (listed once, above)${unsure}`,

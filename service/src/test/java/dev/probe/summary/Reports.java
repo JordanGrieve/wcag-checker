@@ -50,7 +50,7 @@ public final class Reports {
     /** #777 on white: 4.478:1, misses AA and AAA, both fixes verified. */
     public static ContrastFinding grey777() {
         return new ContrastFinding("contrast", List.of("1.4.3", "1.4.6"), "main > p", "Grey 777", 16, 400, false,
-                "#777777", "#ffffff", 4.478, 4.5, 7,
+                "#777777", "color", "#ffffff", 4.478, 4.5, 7,
                 null,
                 List.of(new Fix("AA", "#767676", "color", "color: #767676;", 4.542),
                         new Fix("AAA", "#595959", "color", "color: #595959;", 7.004)),
@@ -62,7 +62,7 @@ public final class Reports {
     /** #5a5a5a on white: 6.897:1, meets AA, misses only AAA. */
     public static ContrastFinding grey5a() {
         return new ContrastFinding("contrast", List.of("1.4.6"), "main > p.muted", "Grey 5a", 16, 400, false,
-                "#5a5a5a", "#ffffff", 6.897, 4.5, 7,
+                "#5a5a5a", "color", "#ffffff", 6.897, 4.5, 7,
                 null,
                 List.of(new Fix("AAA", "#595959", "color", "color: #595959;", 7.004)),
                 List.of(),
@@ -73,7 +73,7 @@ public final class Reports {
     /** Text at 20% opacity: no colour can reach either level. */
     public static ContrastFinding ghost() {
         return new ContrastFinding("contrast", List.of("1.4.3", "1.4.6"), "p.ghost", "Ghost", 16, 400, false,
-                "#00000033", "#ffffff", 1.5, 4.5, 7,
+                "#00000033", "color", "#ffffff", 1.5, 4.5, 7,
                 null,
                 List.of(),
                 List.of(new UnavailableFix("AA", UnavailableReason.UNREACHABLE_BY_COLOUR),
