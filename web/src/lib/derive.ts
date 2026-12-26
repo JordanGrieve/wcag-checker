@@ -5,7 +5,15 @@ import { colourName, lighter } from "./colour";
 import { describeElement, elementCounts } from "./element";
 import { findingAnchor } from "./finding-key";
 import type { ContrastFinding, FixGroup, Report, RuleFinding } from "./report";
-import { colourCode, formatRatio, probeLabel, type RuleProbe, truncate, unavailableGroupFixReason } from "./words";
+import {
+  colourCode,
+  contrastNeeds,
+  formatRatio,
+  probeLabel,
+  type RuleProbe,
+  truncate,
+  unavailableGroupFixReason,
+} from "./words";
 
 export interface Counts {
   failed: { total: number; contrast: number; axe: number; interaction: number; reflow: number };
@@ -93,8 +101,20 @@ export interface ContrastGroupView {
   headline: string;
   /** The ink as it is now, once per distinct ground, with the lowest ratio measured there. */
   now: Swatch[];
-  /** One entry per level that has a shared colour. */
-  fixes: { level: "AA" | "AAA"; colour: string; css: string; swatches: Swatch[]; verified: string }[];
+  /**
+   * The pair drawn beside the fix: the lowest contrast measured in the group, and the first fix on
+   * the same background with the lowest it reached on any. Null when there is nothing to draw.
+   */
+  sample: { now: Swatch; fixed: Swatch | null; needs: string } | null;
+  /** One entry per level that has a shared colour; `ratio` is the lowest it reached on any member. */
+  fixes: {
+    level: "AA" | "AAA";
+    colour: string;
+    css: string;
+    ratio: string;
+    swatches: Swatch[];
+    verified: string;
+  }[];
   /** Levels with no shared colour, in plain words; levels with the same reason share one entry. */
   unavailable: { levels: string; reason: string }[];
   members: Member[];
@@ -186,10 +206,13 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
     return { ink: contrast.ink, ground, title: "Now", ratio, text };
   });
 
+  const properties = [...new Set(members.map(inkProperty))];
   const fixes = contrast.fixes.map((fix) => ({
     level: fix.level,
     colour: fix.colour,
-    css: `color: ${fix.colour};`,
+    // Members can need different properties: together they set the colour on every one.
+    css: properties.map((property) => `${property}: ${fix.colour};`).join(" "),
+    ratio: formatRatio(fix.measuredWorstRatio),
     swatches: contrast.grounds.map((ground): Swatch => ({
       ink: fix.colour,
       ground,
@@ -220,6 +243,7 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
     ink: contrast.ink,
     headline: contrastHeadline(contrast.ink, fixes),
     now,
+    sample: groupSample(group.level, members, now, fixes),
     fixes,
     unavailable,
     members: members.map((m) => ({
@@ -229,6 +253,37 @@ function contrastGroupView(report: Report, group: FixGroup): ContrastGroupView {
       anchor: findingAnchor(m),
     })),
     affected: quotedTexts(members.map((m) => m.text)),
+  };
+}
+
+/**
+ * The CSS property that sets a finding's text colour: `-webkit-text-fill-color` where the page has
+ * one, as `color` does nothing under it. The report says which only in the finding's own fixes, so
+ * without one this is the usual `color`.
+ */
+export function inkProperty(finding: ContrastFinding): string {
+  return finding.fixes[0]?.property ?? "color";
+}
+
+/** The group's worst text now, and with its first fix, with the contrast that level needs. */
+function groupSample(
+  groupLevel: FixGroup["level"],
+  members: ContrastFinding[],
+  now: Swatch[],
+  fixes: ContrastGroupView["fixes"],
+): ContrastGroupView["sample"] {
+  const worst = members.reduce<ContrastFinding | null>((w, m) => (w === null || m.ratio < w.ratio ? m : w), null);
+  const index = now.findIndex((swatch) => swatch.ground === worst?.ground);
+  const sample = now[index];
+  if (sample === undefined) return null;
+  const fix = fixes[0];
+  const after = fix?.swatches[index];
+  const level = fix?.level ?? (groupLevel === "AAA" ? "AAA" : "AA");
+  const required = members.map((m) => (level === "AAA" ? m.requiredAaa : m.requiredAa));
+  return {
+    now: sample,
+    fixed: fix === undefined || after === undefined ? null : { ...after, ratio: fix.ratio },
+    needs: contrastNeeds(level, required),
   };
 }
 

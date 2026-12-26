@@ -12,7 +12,7 @@
 // out-scan/ on 127.0.0.1:8001 and the mock API on 3199 itself (the scan build's API, whose CORS
 // list includes 8001), so those ports must be free. It won't start while any NVDA runs (a second
 // one replaces the first), quits only its own at the end, and fails, writing nothing, when NVDA
-// recorded nothing (another NVDA replaced it during the run). For about six minutes a Chromium
+// recorded nothing (another NVDA replaced it during the run). For about ten minutes a Chromium
 // window takes the foreground: NVDA only follows the foreground window. Don't type meanwhile.
 //
 // Setting up NVDA once: download it from https://download.nvaccess.org/, check its signature
@@ -228,7 +228,7 @@ const STEPS = [
   },
   {
     name: "Copy the agent prompt",
-    expect: '"Copy prompt, button"; then the status "Prompt copied." (NVDA also reads the new name).',
+    expect: '"Copy prompt, button"; then the status "You copied the prompt." (NVDA also reads the new name).',
     run: async (page) => {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
       await page.goto(`${BASE}/example/audit/`);
@@ -237,6 +237,62 @@ const STEPS = [
       await sleep(1500);
       await page.keyboard.press("Enter");
       await sleep(2000);
+    },
+  },
+  {
+    name: "Narrow window: the report's “i”, open, then Escape",
+    expect: '"What each count is made of, button" and its state; what opened; after Escape, back on the button.',
+    run: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${BASE}/example/audit/`);
+      await sleep(4000);
+      await page.getByRole("button", { name: "What each count is made of" }).focus();
+      await sleep(1500);
+      await page.keyboard.press("Enter");
+      await sleep(2500);
+      await page.keyboard.press("Escape");
+      await sleep(1800);
+      await page.setViewportSize({ width: 1280, height: 800 });
+    },
+  },
+  {
+    name: "What to fix first, read line by line from the first fix",
+    expect:
+      "The fix's heading; the text now and with the fix, each with its contrast; what the level needs; which level the CSS is for.",
+    run: async (page) => {
+      await read(page, "/example/audit/?tab=fix-first");
+      await page.locator("#fix-first-heading").focus();
+      await sleep(1500);
+      await press("H");
+      await press("Down", 16, 900);
+    },
+  },
+  {
+    name: "Copy a fix's CSS",
+    expect: '"Copy CSS, AA colour for #777777, button"; then the status "Copied." and the new name, once each.',
+    run: async (page) => {
+      await page.goto(`${BASE}/example/audit/?tab=fix-first`);
+      await sleep(4000);
+      await page.getByRole("button", { name: "Copy CSS, AA colour for #777777" }).focus();
+      await sleep(1500);
+      await page.keyboard.press("Enter");
+      await sleep(2000);
+    },
+  },
+  {
+    name: "Copy a fix's CSS where the browser refuses it",
+    expect: "The button; then, read at once, that it couldn't copy and what to do instead.",
+    run: async (page) => {
+      await page.goto(`${BASE}/example/audit/?tab=fix-first`);
+      await sleep(4000);
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+        document.execCommand = () => false;
+      });
+      await page.getByRole("button", { name: "Copy CSS, AA colour for #777777" }).focus();
+      await sleep(1500);
+      await page.keyboard.press("Enter");
+      await sleep(2500);
     },
   },
   {

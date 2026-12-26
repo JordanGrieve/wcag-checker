@@ -73,7 +73,7 @@ export default function NotFound() {
             <h2 id="ways-heading">{api === null ? "Carry on from here" : "Scan a page instead"}</h2>
             {api === null ? (
               <p className="not-found-home">
-                <ButtonLink href="/" variant="primary" size="large" className="wide-on-phone">
+                <ButtonLink href="/" variant="primary" size="large">
                   Go to the home page
                 </ButtonLink>
               </p>

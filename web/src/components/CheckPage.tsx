@@ -60,6 +60,7 @@ type State =
   | { kind: "done"; check: Check; pages: CheckPageResult[] }
   | { kind: "not-found" }
   | { kind: "unreachable" }
+  | { kind: "unavailable" }
   | { kind: "gave-up" }
   | { kind: "unexpected"; status: number };
 
@@ -286,6 +287,12 @@ function Body({ state, id, onTryAgain }: { state: State; id: string; onTryAgain:
           <LinkedSentence words={CHECK_SENTENCES.unreachable} href={EXAMPLE_PATH} />
         </Unavailable>
       );
+    case "unavailable":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          <LinkedSentence words={CHECK_SENTENCES.scannerUnavailable} href={EXAMPLE_PATH} />
+        </Unavailable>
+      );
     case "gave-up":
       return <Unavailable action={<Button onClick={onTryAgain}>Check again</Button>}>{CHECK_GAVE_UP}</Unavailable>;
     case "unexpected":
@@ -398,7 +405,7 @@ function Overview({
               Then work through the criteria only a person can check. Each page&rsquo;s report lists them.
             </p>
           </div>
-          <ButtonLink size="large" className="wide-on-phone" href="/#scan-url">
+          <ButtonLink size="large" href="/#scan-url">
             Scan a page
           </ButtonLink>
         </div>
@@ -577,7 +584,10 @@ function SiteFixes({ fixes, pagesRead }: { fixes: SiteFix[]; pagesRead: number }
                   criteria: fix.criteria,
                 })}
               </p>
-              <FixSamples group={fix.group} />
+              <FixSamples
+                group={fix.group}
+                note={fix.pages.length > 1 ? "Measured on the first page listed." : undefined}
+              />
               <ul className="check-fix-pages" aria-label={`Pages with this fix: ${fix.headline}`}>
                 {fix.pages.map((page) => (
                   <li key={page.id}>

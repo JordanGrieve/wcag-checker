@@ -1,6 +1,7 @@
 package dev.probe.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -86,6 +87,24 @@ class CloudRunJobLauncherTest {
         assertThat(google.runs()).containsExactly("POST /v2/" + JOB + ":run Bearer token-1");
         assertThat(google.tokenRequests()).containsExactly("Google");
         assertThat(launches.pending()).isEqualTo(1);
+    }
+
+    /**
+     * The scan is already queued when its worker is asked for: a database that goes away between
+     * the two mustn't turn an accepted scan into an error. A poll asks for the worker again.
+     */
+    @Test
+    void aDatabaseFailureWhileDecidingLeavesTheAuditQueued() {
+        jobs.insert("https://one.test/");
+        db.sql("ALTER TABLE worker_launches RENAME TO worker_launches_away").update();
+        try {
+            assertThatCode(() -> launcher(Duration.ofMinutes(3)).launch()).doesNotThrowAnyException();
+        } finally {
+            db.sql("ALTER TABLE worker_launches_away RENAME TO worker_launches").update();
+        }
+
+        assertThat(google.runs()).isEmpty();
+        assertThat(jobs.queued()).isEqualTo(1);
     }
 
     /**

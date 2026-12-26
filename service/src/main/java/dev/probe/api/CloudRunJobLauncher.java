@@ -18,7 +18,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -106,7 +108,15 @@ class CloudRunJobLauncher implements WorkerLauncher {
 
     @Override
     public void launch() {
-        Optional<UUID> reservation = launches.reserve(startGrace, maxRunning);
+        Optional<UUID> reservation;
+        try {
+            reservation = launches.reserve(startGrace, maxRunning);
+        } catch (DataAccessException | TransactionException e) {
+            // The audit is already queued, so its submission was accepted: an error now would say
+            // it wasn't. A poll asks again (AuditController.STILL_QUEUED).
+            log.error("Could not ask for a worker; the audit stays queued until the next try", e);
+            return;
+        }
         if (reservation.isEmpty()) {
             log.debug("Not starting a worker: one is already starting, or the cap on running audits is reached");
             return;
@@ -115,12 +125,21 @@ class CloudRunJobLauncher implements WorkerLauncher {
             runJob();
             log.info("Started a worker ({})", job);
         } catch (IOException | RuntimeException e) {
-            launches.cancel(reservation.get());
+            cancel(reservation.get());
             log.error("Could not start a worker ({}); the audit stays queued until the next try", job, e);
         } catch (InterruptedException e) {
-            launches.cancel(reservation.get());
+            cancel(reservation.get());
             // Keep the interrupt for whoever is stopping this thread.
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Gives a reservation back. If the database is away it can't be: it runs out by itself after the start grace. */
+    private void cancel(UUID reservation) {
+        try {
+            launches.cancel(reservation);
+        } catch (DataAccessException | TransactionException e) {
+            log.error("Could not cancel a worker's reservation; it runs out in {}", startGrace, e);
         }
     }
 

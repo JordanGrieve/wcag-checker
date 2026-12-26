@@ -3,15 +3,22 @@ import type { GroupView } from "@/lib/derive";
 import { SwatchPair } from "./Swatch";
 
 /**
- * A contrast fix's samples: the text now, an arrow and the text with its fix. Pictures: the words
- * beside them carry the meaning. A rule's fix has nothing to draw.
+ * A contrast fix's samples: the text now, an arrow and the text with its fix, each with its
+ * contrast, and what the level needs. For several texts the numbers are the lowest measured, so
+ * they say so. A rule's fix has nothing to draw. `note` adds where the numbers come from.
  */
-export function FixSamples({ group }: { group: GroupView }) {
-  const now = group.kind === "contrast" ? group.now[0] : undefined;
-  if (group.kind !== "contrast" || now === undefined) return null;
+export function FixSamples({ group, note }: { group: GroupView; note?: string | undefined }) {
+  if (group.kind !== "contrast" || group.sample === null) return null;
+  const { now, fixed, needs } = group.sample;
   return (
-    <span className="fix-samples">
-      <SwatchPair now={now} fixed={group.fixes[0]?.swatches[0]} />
-    </span>
+    <div className="fix-samples">
+      <p className="fix-samples-pair">
+        <SwatchPair now={now} fixed={fixed ?? undefined} />
+      </p>
+      <p className="fix-samples-needs">
+        {needs}.{group.count > 1 && " Numbers are the lowest measured."}
+        {note !== undefined && ` ${note}`}
+      </p>
+    </div>
   );
 }

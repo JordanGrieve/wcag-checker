@@ -243,6 +243,15 @@ describe("submitScan", () => {
     expect(await submitScan(API, "https://example.com/", failing)).toEqual({ kind: "unreachable" });
   });
 
+  it("is unavailable on the service's own 503, and unexpected on one from the host in front of it", async () => {
+    const own = answering(503, { error: "unavailable", message: "Try again later." });
+    expect(await submitScan(API, "https://example.com/", own.fetchFn)).toEqual({ kind: "unavailable" });
+    expect(await submitScan(API, "https://example.com/", answering(503, "<html>").fetchFn)).toEqual({
+      kind: "unexpected",
+      status: 503,
+    });
+  });
+
   it("is unexpected on any other status", async () => {
     expect(await submitScan(API, "https://example.com/", answering(500, { error: "x" }).fetchFn)).toEqual({
       kind: "unexpected",
@@ -273,6 +282,9 @@ describe("getAudit", () => {
     });
     expect(await getAudit(API, ID, failing)).toEqual({ kind: "unreachable" });
     expect(await getAudit(API, ID, answering(503, "").fetchFn)).toEqual({ kind: "unexpected", status: 503 });
+    expect(
+      await getAudit(API, ID, answering(503, { error: "unavailable", message: "Try again later." }).fetchFn),
+    ).toEqual({ kind: "unavailable" });
     expect(await getAudit(API, ID, answering(200, { id: ID }).fetchFn)).toEqual({ kind: "unexpected", status: 200 });
   });
 });
@@ -339,6 +351,9 @@ describe("getCheck", () => {
       kind: "not-found",
     });
     expect(await getCheck(API, CHECK_ID, failing)).toEqual({ kind: "unreachable" });
+    expect(
+      await getCheck(API, CHECK_ID, answering(503, { error: "unavailable", message: "Try again later." }).fetchFn),
+    ).toEqual({ kind: "unavailable" });
     expect(await getCheck(API, CHECK_ID, answering(500, "").fetchFn)).toEqual({ kind: "unexpected", status: 500 });
     expect(await getCheck(API, CHECK_ID, answering(200, "<html>").fetchFn)).toEqual({
       kind: "unexpected",

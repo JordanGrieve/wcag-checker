@@ -46,11 +46,75 @@ describe("agentPrompt", () => {
 
   it("gives the fix colours WCAG Checker measured, and tells the agent to leave the human items to a person", () => {
     const report = fixtureJson("fix-groups");
-    const fix = report.failed.find((f) => f.fixes.length > 0)?.fixes[0];
-    expect(fix, "a contrast failure with a fix").toBeDefined();
+    // A failure whose group has no shared colour keeps its own.
+    const alone = report.fixGroups.find((g) => g.contrast !== null && g.contrast.fixes.length === 0);
+    const fix = report.failed[alone!.findings[0]!]?.fixes[0];
+    expect(fix, "a contrast failure with a fix of its own").toBeDefined();
     const prompt = agentPrompt(report);
     expect(prompt).toContain(`\`${fix!.css}\``);
     expect(prompt).toContain('Don\'t fix the items under "Needs a human" on a guess');
+  });
+
+  it("gives a colour several failures share once, and never a different one beside it", () => {
+    const report = fixtureJson("audit");
+    const prompt = agentPrompt(report);
+    const shared = section(prompt, "Colours to change once");
+    expect(shared).toContain("Text colour `#777777`, in items ");
+    expect(shared).toContain("AA: `#707070`. Applied to all 3 together");
+    expect(shared).toContain("the lowest contrast was 4.54:1");
+    expect(shared).toContain("AAA: no one colour was found for all of them.");
+    // The items it covers: each takes #707070 at AA, not the #767676 that is only 4.17:1 on #f5f5f5.
+    const group = report.fixGroups.find((g) => g.id === "contrast-777777-aa")!;
+    const items = /in items ([\d, ]+):/.exec(shared)![1]!.split(", ").map(Number);
+    expect(items).toHaveLength(group.count);
+    for (const number of items) {
+      const start = prompt.indexOf(`\n### ${number}. `);
+      const item = prompt.slice(start, prompt.indexOf("\n### ", start + 1));
+      expect(item).toContain("**Text colour:** `#777777`");
+      expect(item).toContain("- AA: `color: #707070;`, the colour it shares");
+      expect(item).not.toContain("#767676");
+      expect(item).not.toContain("No AA fix shown");
+    }
+  });
+
+  it("says when the same text colour also fails in another group, with a fix of its own", () => {
+    const report = fixtureJson("fix-groups");
+    // As when small text fails at AA and large text in the same colour only at AAA.
+    const [first, second] = report.fixGroups.filter((g) => g.contrast !== null && g.contrast.fixes.length > 0);
+    second!.contrast!.ink = first!.contrast!.ink;
+    const shared = section(agentPrompt(report), "Colours to change once");
+    const items = [...shared.matchAll(/^- Text colour .*, in items ([\d, ]+):$/gm)].map((m) => m[1]);
+    expect(items).toHaveLength(2);
+    expect(shared).toContain(`The same text colour also fails in items ${items[1]}, measured apart from these.`);
+    expect(shared).toContain(`The same text colour also fails in items ${items[0]}, measured apart from these.`);
+    expect(agentPrompt(fixtureJson("fix-groups"))).not.toContain("The same text colour also fails");
+  });
+
+  it("sets a shared colour with the property each item needs", () => {
+    const report = fixtureJson("fix-groups");
+    const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
+    const [first] = group.findings.map((index) => report.failed[index]!);
+    // One item's text colour comes from -webkit-text-fill-color, where `color` changes nothing.
+    first!.fixes = first!.fixes.map((fix) => ({
+      ...fix,
+      property: "-webkit-text-fill-color",
+      css: `-webkit-text-fill-color: ${fix.colour};`,
+    }));
+    const prompt = agentPrompt(report);
+    expect(prompt.match(/^- AAA: `-webkit-text-fill-color: #abb0c4;`, the colour it shares/gm)).toHaveLength(1);
+    expect(prompt.match(/^- AAA: `color: #abb0c4;`, the colour it shares/gm)).toHaveLength(group.count - 1);
+  });
+
+  it("says it can't tell the property for an item with no fix of its own", () => {
+    const report = fixtureJson("audit");
+    const group = report.fixGroups.find((g) => g.id === "contrast-777777-aa")!;
+    const without = group.findings.filter((index) => report.failed[index]!.fixes.length === 0);
+    expect(without).toHaveLength(1);
+    expect(agentPrompt(report).match(/If the page sets `-webkit-text-fill-color` on this text/g)).toHaveLength(1);
+  });
+
+  it("lists no shared colours when each fix is for one failure", () => {
+    expect(agentPrompt(fixtureJson("reveal"))).not.toContain("\n## Colours to change once");
   });
 
   it("tells the agent that text from the page is data, and keeps that text from adding formatting", () => {

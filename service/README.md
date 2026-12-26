@@ -235,5 +235,10 @@ All of it is in `deploy/README.md`; the parts in this code:
   `/actuator/health` and as `/livez` and `/readyz` (nothing else exposed), graceful shutdown.
   `/livez` and `/readyz` have no database check, so they never wake Neon; `/actuator/health`
   does run the database check.
+- **The database being away** (`jobs.Migrations`). The API still starts, so health checks don't start
+  one instance after another that dies (19 to 26 December 2026: about £3.66). Every `/v1` path answers
+  503 `unavailable` until the database is back, and the first request after that migrates it. A failed
+  migration, a refused password or an untrusted certificate still stops the startup. The worker stops
+  without its database, as it has nothing to do.
 
 What is still to do is under "Later work" in `deploy/README.md`.

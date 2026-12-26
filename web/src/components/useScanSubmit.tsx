@@ -12,6 +12,7 @@ import {
   BOT_CHECK_FAILED,
   INVALID_PAGES,
   SCAN_NEEDS_TICK,
+  SCAN_NOT_STARTED_UNAVAILABLE,
   SCAN_STARTING,
   SCAN_UNREACHABLE,
   rateLimitedText,
@@ -27,6 +28,7 @@ export type ScanProblem =
   /** The number of pages asked for was refused: not the address's fault, so the box isn't marked. */
   | { kind: "invalid-pages"; text: string }
   | { kind: "unreachable" }
+  | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
 /** True for problems with the address itself, which the person fixes in the box. */
@@ -132,6 +134,8 @@ export function ScanProblemText({ problem }: { problem: ScanProblem }) {
       return <>{problem.text}</>;
     case "unreachable":
       return <>{SCAN_UNREACHABLE} The scan didn&rsquo;t start. Try again in a few minutes.</>;
+    case "unavailable":
+      return <>{SCAN_NOT_STARTED_UNAVAILABLE}</>;
     case "unexpected":
       return (
         <>

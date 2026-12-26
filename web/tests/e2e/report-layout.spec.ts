@@ -99,7 +99,7 @@ test.describe("header band", () => {
     expect(await copied.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(55, 48, 163)");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
     // Nothing written beside the button; the news is in a hidden status.
-    await expect(band(page).locator(".copy-status")).toHaveCount(0);
+    await expect(band(page).locator(".copy-failed")).toHaveCount(0);
     await expect(band(page).getByRole("status")).toHaveText("Link copied.");
     await expect(band(page).getByRole("status")).toHaveClass("visually-hidden");
 
@@ -113,7 +113,7 @@ test.describe("header band", () => {
     await page.goto(`/example/audit/#${findingAnchor(audit.failed[0]!)}`);
     const copy = page
       .locator("section.detail")
-      .getByRole("button", { name: /^Copy CSS/ })
+      .getByRole("button", { name: /^(Copy CSS|Copied), / })
       .first();
     const link = band(page).getByRole("button", { name: "Copy link" });
     // Every text each live region takes, in order: a message said again must be put in again.
@@ -130,7 +130,7 @@ test.describe("header band", () => {
     const said = (status: ReturnType<Page["locator"]>) =>
       status.evaluate((el) => (el as HTMLElement & { said?: (string | null)[] }).said ?? []);
 
-    const copyStatus = copy.locator("xpath=following-sibling::*[@role='status']");
+    const copyStatus = page.locator("section.detail .css-line [role=status]").first();
     await record(copyStatus);
     await copy.click();
     await expect(copyStatus).toHaveText("Copied.");

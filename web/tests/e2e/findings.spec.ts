@@ -423,11 +423,11 @@ test.describe("finding detail", () => {
     const detail = page.locator("section.detail");
 
     await detail.getByRole("button", { name: /^Copy as issue/ }).click();
-    await expect(detail.locator(".share-buttons .copy-status").first()).toHaveText("Copied.");
+    await expect(detail.locator(".share-buttons [role=status]").first()).toHaveText("Copied.");
     expect(await clipboard(page)).toBe(githubIssue(entry.item, page_));
 
     await detail.getByRole("button", { name: /^Copy as Markdown/ }).click();
-    await expect(detail.locator(".share-buttons .copy-status").nth(1)).toHaveText("Copied.");
+    await expect(detail.locator(".share-buttons [role=status]").nth(1)).toHaveText("Copied.");
     expect(await clipboard(page)).toBe(findingMarkdown(entry.item, page_));
   });
 });

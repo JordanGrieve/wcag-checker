@@ -13,7 +13,7 @@ export const SWATCH_HEIGHT = 72;
 /** The solid square of ink at the left: tests read its centre pixel. */
 export const SWATCH_CHIP = { x: 12, y: 20, size: 32 };
 /** The text on its own, for a pair side by side: the words beside it say what it is. */
-export const SWATCH_TEXT = { width: 150, height: 64 };
+export const SWATCH_TEXT = { width: 120, height: 48 };
 
 /** Text is drawn at the page's own size, within these bounds, so a sample fits its box. */
 const MIN_FONT = 14;
@@ -77,9 +77,9 @@ export function Swatch({
     context.textBaseline = "middle";
     const family = getComputedStyle(element).fontFamily || "system-ui, sans-serif";
     if (alone) {
-      context.font = `${fontWeight} 18px ${family}`;
+      context.font = `${fontWeight} 16px ${family}`;
       context.textAlign = "center";
-      context.fillText(fitText(context, text, width - 20), width / 2, height / 2 + 1);
+      context.fillText(fitText(context, text, width - 12), width / 2, height / 2 + 1);
       return;
     }
     context.fillRect(SWATCH_CHIP.x, SWATCH_CHIP.y, SWATCH_CHIP.size, SWATCH_CHIP.size);
@@ -136,7 +136,8 @@ export function SwatchPair({
   return (
     <>
       <span className="swatch-pair-tile" data-role="now-tile">
-        <Swatch {...now} size="text" />
+        <Swatch {...now} ratio={null} size="text" />
+        <TileCaption {...now} />
       </span>
       {fixed !== undefined && (
         <>
@@ -144,11 +145,22 @@ export function SwatchPair({
             →
           </span>
           <span className="swatch-pair-tile" data-role="fix-tile">
-            <Swatch {...fixed} size="text" />
+            <Swatch {...fixed} ratio={null} size="text" />
+            <TileCaption {...fixed} />
           </span>
         </>
       )}
     </>
+  );
+}
+
+/** "Now 4.47:1" under a small sample: the number the picture can't show. */
+function TileCaption({ title, ratio }: Pick<SwatchProps, "title" | "ratio">) {
+  if (ratio === null) return null;
+  return (
+    <span className="swatch-pair-caption">
+      {title} <strong>{ratio}</strong>
+    </span>
   );
 }
 

@@ -2,12 +2,18 @@ package dev.probe.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.probe.guard.UrlGuard;
+import dev.probe.jobs.Migrations;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,6 +29,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Profile("api")
 class ApiErrors {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
 
     /** {@code limit} is only on a 429; NON_NULL leaves it out of every other answer. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -110,6 +118,21 @@ class ApiErrors {
     @ExceptionHandler
     ResponseEntity<ApiError> botCheckFailed(BotCheckFailed e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiError("bot-check-failed", e.getMessage()));
+    }
+
+    /**
+     * The database can't be reached, whether since before the API started ({@link Migrations}) or
+     * from now: no scan can be started or shown. The message fits every path, as any may meet it.
+     */
+    @ExceptionHandler({Migrations.Unavailable.class, DataAccessResourceFailureException.class,
+            CannotCreateTransactionException.class})
+    ResponseEntity<ApiError> unavailable(RuntimeException e) {
+        // Migrations has logged its own failure, once for each try.
+        if (!(e instanceof Migrations.Unavailable)) {
+            log.error("The database can't be used: {}", NestedExceptionUtils.getMostSpecificCause(e).getMessage());
+        }
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError("unavailable",
+                "WCAG Checker can't scan pages or show results right now. Try again later."));
     }
 
     /** A wait in words: seconds up to 90 seconds, minutes up to 90 minutes, then hours. */

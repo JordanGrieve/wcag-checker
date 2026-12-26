@@ -4,21 +4,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import dev.probe.jobs.Migrations;
 import dev.probe.jobs.ProdDatabase;
 import dev.probe.jobs.WorkerLauncher;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -117,6 +124,36 @@ class ProdProfileTest {
                 "--PROBE_GCP_PROJECT=probe-test-1", "--PROBE_GCP_REGION=europe-west2",
                 "--PROBE_TURNSTILE_SECRET=").close())
                 .hasStackTraceContaining("PROBE_TURNSTILE_SECRET is empty");
+    }
+
+    /**
+     * The API starts while its database is away (DatabaseDownTest), but a certificate it can't trust
+     * is a wrong setting, or someone in between: it must still stop the startup.
+     */
+    @Test
+    void anUntrustedCertificateStopsTheApiStarting() {
+        assertThatThrownBy(() -> SpringApplication.run(ProbeApplication.class,
+                "--spring.profiles.active=api,prod", "--server.port=0",
+                "--PROBE_DB_URL=" + neonStyleUrl(),
+                "--PROBE_GCP_PROJECT=probe-test-1", "--PROBE_GCP_REGION=europe-west2",
+                "--PROBE_TURNSTILE_SECRET=the-bot-check-secret").close())
+                .hasStackTraceContaining("SSL error");
+    }
+
+    /**
+     * A certificate Java trusts, but for another host: the driver gives it the SQL state of a
+     * lost connection, with nothing underneath that says TLS, so it could pass for an outage.
+     */
+    @Test
+    void aCertificateForAnotherHostStopsTheApiStarting(@TempDir Path folder) {
+        Path certificate = folder.resolve("server.pem");
+        TLS_POSTGRES.copyFileFromContainer("/etc/ssl/certs/ssl-cert-snakeoil.pem", certificate.toString());
+        // The image's certificate is for localhost.
+        String url = neonStyleUrl().replace("//localhost:", "//127.0.0.1:") + "&sslmode=verify-full&sslrootcert="
+                + URLEncoder.encode(certificate.toString(), StandardCharsets.UTF_8);
+        Flyway flyway = Flyway.configure().dataSource(new DriverManagerDataSource(url)).load();
+
+        assertThatThrownBy(() -> new Migrations().migrate(flyway)).hasStackTraceContaining("could not be verified by hostnameverifier");
     }
 
     @Test

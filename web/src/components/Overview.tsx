@@ -22,8 +22,10 @@ export function Overview({ report }: { report: Report }) {
       <h2 id="overview-heading" className="view-heading" tabIndex={-1}>
         {overviewHeadline({ failed: counts.failed.total, needsHuman: counts.needsHuman.total })}
       </h2>
-      <p className="band-lead">Counts of what this scan measured. They are not a grade.</p>
-      <CountRows report={report} counts={counts} />
+      <div className="counts">
+        <p className="band-lead">Counts of what this scan measured. They are not a grade.</p>
+        <CountRows report={report} counts={counts} />
+      </div>
       <p className="overview-criteria" data-testid="overview-criteria">
         {criteriaLine(coverageSummary(report.coverage))}
       </p>
@@ -87,12 +89,28 @@ function CountRows({ report, counts }: { report: Report; counts: Counts }) {
 // JavaScript, closes on Escape or a tap outside, and gives focus back to its button. Printed
 // open (globals.css).
 const MEASURED_ID = "measured-detail";
+const MEASURED_WORDS = "What each count is made of";
+
+function InfoIcon() {
+  return (
+    <svg className="measured-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" strokeWidth="2.5" />
+      <circle cx="16" cy="9.5" r="2" fill="currentColor" />
+      <path d="M16 14.5v9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function MeasuredDetail({ counts }: { counts: Counts }) {
   return (
     <div className="measured-more">
       <Button className="disclosure measured-toggle" popoverTarget={MEASURED_ID}>
-        What each count is made of
+        <span className="wide-only">{MEASURED_WORDS}</span>
+        {/* A phone's: an "i", with the same words as its name. */}
+        <span className="narrow-only">
+          <span className="visually-hidden">{MEASURED_WORDS}</span>
+          <InfoIcon />
+        </span>
       </Button>
       <div id={MEASURED_ID} popover="auto" className="measured-popover">
         <ul className="measured-detail chart-note">
