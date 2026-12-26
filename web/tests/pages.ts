@@ -56,14 +56,15 @@ export const SCAN_PAGES: readonly string[] = [
 ];
 
 /** A heading that shows only once a hosted scan's page has what it came for, not its first state. */
-const ARRIVED =
-  /^(Scanning a page|Fix groups fixture|The scan didn’t finish|No scan with this id|Scans are unavailable|Checking pages|\d+ )/;
+const ARRIVED = /^(Scanning a page|Fix groups fixture|The scan didn’t finish|No scan with this id|Checking pages|\d+ )/;
 
 /** Opens a page and waits until it shows what it is for. */
 export async function open(page: Page, path: string) {
   await page.goto(path);
   const heading = page.getByRole("heading", { level: 1 });
-  if (/^\/(scan|r|check)\//.test(path)) await expect(heading).toHaveText(ARRIVED);
+  // A check's first heading is a running check's too, so wait for the answer's own.
+  if (path.endsWith(presets.unavailable)) await expect(heading).toHaveText("Scans are unavailable");
+  else if (/^\/(scan|r|check)\//.test(path)) await expect(heading).toHaveText(ARRIVED);
   // A running check names its pages a moment after its heading.
   if (path === `/check/?id=${presets.checks.running!.id}`) {
     await expect(page.getByRole("list", { name: "Pages" })).toBeVisible();

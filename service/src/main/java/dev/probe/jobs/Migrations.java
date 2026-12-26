@@ -1,9 +1,13 @@
 package dev.probe.jobs;
 
-import java.security.cert.CertificateException;
+import java.io.IOException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
+import javax.net.ssl.SSLException;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.slf4j.Logger;
@@ -46,39 +50,63 @@ public class Migrations implements FlywayMigrationStrategy {
         }
     }
 
+    private final Duration betweenTries;
+    /** Held by the one thread trying the database; the fields below change only under it. */
+    private final ReentrantLock trying = new ReentrantLock();
     private Flyway flyway;
     private Instant nextTry = Instant.MIN;
-    private FlywayException lastFailure;
-    /** Volatile so that, once migrated, requests check it without taking the lock. */
+    /** Volatile, as is {@code migrated}, because requests read them without the lock. */
+    private volatile Exception lastFailure;
     private volatile boolean migrated;
+
+    public Migrations() {
+        this(BETWEEN_TRIES);
+    }
+
+    /** For tests, which try again sooner. */
+    Migrations(Duration betweenTries) {
+        this.betweenTries = betweenTries;
+    }
 
     /** At startup: migrates, or leaves it to {@link #ensureMigrated} if the database can't be reached. */
     @Override
-    public synchronized void migrate(Flyway flyway) {
-        this.flyway = flyway;
+    public void migrate(Flyway flyway) {
+        trying.lock();
         try {
+            this.flyway = flyway;
+            Optional<SQLException> away = away();
+            if (away.isPresent()) {
+                failed(away.get());
+                return;
+            }
             flyway.migrate();
             migrated = true;
-        } catch (FlywayException e) {
-            if (!unreachable(e)) {
-                throw e;
-            }
-            failed(e);
+        } finally {
+            trying.unlock();
         }
     }
 
     /**
      * Before a request uses the database: migrates it if startup couldn't.
      *
-     * @throws Unavailable if it still can't be
+     * @throws Unavailable if it still can't be, or if another request is finding out
      */
     public void ensureMigrated() {
-        if (!migrated) {
+        if (migrated) {
+            return;
+        }
+        // Not lock(): a try can take many seconds, and every request would wait behind it.
+        if (!trying.tryLock()) {
+            throw new Unavailable(lastFailure);
+        }
+        try {
             tryAgain();
+        } finally {
+            trying.unlock();
         }
     }
 
-    private synchronized void tryAgain() {
+    private void tryAgain() {
         if (migrated) {
             return;
         }
@@ -95,26 +123,42 @@ public class Migrations implements FlywayMigrationStrategy {
         log.info("The database is back, and migrated");
     }
 
-    private void failed(FlywayException e) {
+    private void failed(Exception e) {
         lastFailure = e;
-        nextTry = Instant.now().plus(BETWEEN_TRIES);
+        nextTry = Instant.now().plus(betweenTries);
         log.error("The database can't be used, so requests are answered 503 until it can: {}", e.getMessage());
     }
 
     /**
-     * Whether the failure is the database being away, by its SQL state: class 08 (no connection),
-     * 53 (out of resources, which Neon answers when a plan's quota is used up) or 57P (shutting
-     * down or starting up). An untrusted certificate is class 08 too, but is a wrong setting.
+     * Why the database can't be reached, or empty if it can, or if what is wrong is a setting.
+     * Asked with a connection of its own, before migrating: a migration that fails can carry the
+     * same SQL states (53100, a full disk), and must stop the startup.
      */
-    private static boolean unreachable(Throwable failure) {
+    private Optional<SQLException> away() {
+        try (Connection _ = flyway.getConfiguration().getDataSource().getConnection()) {
+            return Optional.empty();
+        } catch (SQLException e) {
+            // Any other failure is left for Flyway to meet, and report, itself.
+            return unreachable(e) ? Optional.of(e) : Optional.empty();
+        }
+    }
+
+    /**
+     * Whether a refused connection is the database being away: the network's failure (an
+     * IOException underneath), or the server's own SQL state, class 53 (out of resources, which
+     * Neon answers when a plan's quota is used up) or 57P (shutting down or starting up). A
+     * certificate that isn't trusted, or is for another host, is a wrong setting: the first has a
+     * TLS failure underneath, the second nothing at all, though both carry a lost connection's state.
+     */
+    private static boolean unreachable(SQLException failure) {
         boolean away = false;
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof CertificateException) {
+            if (cause instanceof SSLException) {
                 return false;
             }
+            away |= cause instanceof IOException;
             if (cause instanceof SQLException sql && sql.getSQLState() != null) {
-                String state = sql.getSQLState();
-                away |= state.startsWith("08") || state.startsWith("53") || state.startsWith("57P");
+                away |= sql.getSQLState().startsWith("53") || sql.getSQLState().startsWith("57P");
             }
         }
         return away;

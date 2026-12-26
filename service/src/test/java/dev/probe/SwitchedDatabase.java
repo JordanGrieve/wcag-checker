@@ -72,6 +72,10 @@ final class SwitchedDatabase implements AutoCloseable {
             try (Socket postgres = new Socket(host, targetPort)) {
                 open.add(client);
                 open.add(postgres);
+                // refuse() may have run since the check above, before these two were there to cut.
+                if (refusing) {
+                    return;
+                }
                 Thread back = Thread.ofVirtual().start(() -> copy(postgres, client));
                 copy(client, postgres);
                 back.join();
