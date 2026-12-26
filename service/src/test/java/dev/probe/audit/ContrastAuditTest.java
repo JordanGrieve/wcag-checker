@@ -107,7 +107,8 @@ class ContrastAuditTest {
         checkFix(finding, "AA", required(expect, "fix-aa"), finding.requiredAa());
         checkFix(finding, "AAA", required(expect, "fix-aaa"), finding.requiredAaa());
         if (expect.containsKey("property")) {
-            assertThat(finding.fixes()).isNotEmpty().allSatisfy(fix -> assertThat(fix.property()).isEqualTo(expect.get("property")));
+            assertThat(finding.inkProperty()).isEqualTo(expect.get("property"));
+            assertThat(finding.fixes()).allSatisfy(fix -> assertThat(fix.property()).isEqualTo(expect.get("property")));
         }
         String unavailable = finding.unavailableFixes().stream()
                 .map(u -> u.level() + ":" + jsonName(u.reason()))
