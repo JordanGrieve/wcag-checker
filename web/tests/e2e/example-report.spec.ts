@@ -155,6 +155,13 @@ test.describe("example report", () => {
       // A link to each finding it holds.
       await expect(item.locator('a[href^="#finding-"]')).toHaveCount(group.findings.length);
     }
+    // One piece of text, so a screen reader keeps the space before the number.
+    expect(
+      await items
+        .nth(0)
+        .locator(".fix-clears strong")
+        .evaluate((el) => el.childNodes.length),
+    ).toBe(1);
     await expect(items.nth(0).locator(".fix-headline")).toHaveText("Grey text #777777: no single replacement colour");
     await expect(items.nth(0).locator(".fix-gap")).toHaveText(/^No shared AA or AAA colour\. No one colour works/);
     await expect(items.nth(1).locator(".fix-headline")).toHaveText("Lighten blue-grey text #9397ab to #abb0c4 (AAA)");

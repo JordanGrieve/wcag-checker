@@ -58,7 +58,8 @@ function Group({ group }: { group: GroupView }) {
     <>
       <p className="fix-clears">
         <strong>
-          {groupClears(group) ? "Clears" : "Holds"} {plural(group.count, "failure", "failures")}
+          {/* One piece of text: NVDA drops a space that is a piece of its own ("Clears1 failure"). */}
+          {`${groupClears(group) ? "Clears" : "Holds"} ${plural(group.count, "failure", "failures")}`}
         </strong>{" "}
         <LevelTag level={group.level ?? "not given"} />
       </p>
