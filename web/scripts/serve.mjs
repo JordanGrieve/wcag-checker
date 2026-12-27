@@ -23,9 +23,10 @@ const TYPES = {
 };
 
 /**
- * Where the export keeps a page's prefetch file. The browser asks for
- * /privacy/__next.privacy.__PAGE__.txt; the export writes __next.privacy/__PAGE__.txt, and Vercel
- * answers one with the other. A 404 here instead left the page blank now and then when a link was
+ * Where a build made on Windows keeps a page's prefetch file. The browser asks for
+ * /privacy/__next.privacy.__PAGE__.txt, and a build on Linux (CI, Vercel) writes that name. Next
+ * 16.5.1 makes it by turning "/" into ".", which misses Windows' "\", so a build there writes
+ * __next.privacy/__PAGE__.txt. A 404 for it left the page blank now and then when a link was
  * followed while its prefetch was under way (December 2026).
  */
 function prefetchPath(urlPath) {
@@ -58,7 +59,7 @@ async function fileAt(decoded) {
   }
 }
 
-createServer(async (request, response) => {
+const server = createServer(async (request, response) => {
   const url = request.url ?? "/";
   const file = await fileFor(url);
   if (file === null) {
@@ -78,6 +79,8 @@ createServer(async (request, response) => {
   }
   response.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
   createReadStream(file).pipe(response);
-}).listen(port, "127.0.0.1", () => {
-  console.log(`Serving ${root} at http://127.0.0.1:${port}/`);
+});
+server.listen(port, "127.0.0.1", () => {
+  // The port it got: 0 leaves the choice to the system.
+  console.log(`Serving ${root} at http://127.0.0.1:${server.address().port}/`);
 });

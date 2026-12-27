@@ -1,5 +1,6 @@
-// The local server answers a page's prefetch as Vercel does. When it didn't, following a link
-// while its prefetch was under way sometimes left the page blank, and a test failed at random.
+// The local server answers a page's prefetch, whichever system built the site. When it didn't for
+// a build made on Windows, following a link while its prefetch was under way sometimes left the
+// page blank, and a test failed at random. tests/unit/serve.test.ts checks both ways of naming.
 import { expect, test } from "@playwright/test";
 
 for (const path of [
