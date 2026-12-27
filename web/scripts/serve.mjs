@@ -22,8 +22,27 @@ const TYPES = {
   ".woff2": "font/woff2",
 };
 
+/**
+ * Where the export keeps a page's prefetch file. The browser asks for
+ * /privacy/__next.privacy.__PAGE__.txt; the export writes __next.privacy/__PAGE__.txt, and Vercel
+ * answers one with the other. A 404 here instead left the page blank now and then when a link was
+ * followed while its prefetch was under way (December 2026).
+ */
+function prefetchPath(urlPath) {
+  const cut = urlPath.lastIndexOf("/") + 1;
+  const name = urlPath.slice(cut);
+  if (!name.startsWith("__next.") || !name.endsWith(".txt")) return null;
+  const segments = name.slice("__next.".length, -".txt".length).split(".");
+  return `${urlPath.slice(0, cut)}__next.${segments.join("/")}.txt`;
+}
+
 async function fileFor(urlPath) {
   const decoded = decodeURIComponent(urlPath.split("?")[0] ?? "/");
+  const nested = prefetchPath(decoded);
+  return (await fileAt(decoded)) ?? (nested === null ? null : fileAt(nested));
+}
+
+async function fileAt(decoded) {
   const path = normalize(join(root, decoded));
   // Never serve anything outside the folder.
   if (path !== root && !path.startsWith(root + sep)) return null;
