@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  SUBMIT_DEADLINE_MS,
   addressToScan,
   auditViewPage,
   failureCode,
@@ -122,6 +123,42 @@ describe("submitScan", () => {
     };
     expect(await submitScan(API, "https://example.com/", cutOff, null, 1, duringBody.signal)).toEqual({
       kind: "unreachable",
+    });
+  });
+
+  describe("when the connection stalls", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** What submitScan has answered so far, once this much time has gone by. */
+    async function answeredAfter(ms: number, fetchFn: Fetch) {
+      vi.useFakeTimers();
+      let answer: unknown = "nothing yet";
+      void submitScan(API, "https://example.com/", fetchFn).then((result) => (answer = result));
+      await vi.advanceTimersByTimeAsync(ms);
+      return answer;
+    }
+
+    it("waits longer than the service may take, then is unreachable, rather than waiting for ever", async () => {
+      // Cloud Run answers for the service after 30 seconds (deploy/gcp/09-api-service.sh).
+      expect(SUBMIT_DEADLINE_MS).toBeGreaterThan(30_000);
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS - 1, stalled)).toBe("nothing yet");
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS, stalled)).toEqual({ kind: "unreachable" });
+    });
+
+    it("is unreachable too when the answer starts and its body never ends", async () => {
+      const stalledBody: Fetch = async (_, init) => {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"id": "0000'));
+            init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+          },
+        });
+        return new Response(body, { status: 202 });
+      };
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS - 1, stalledBody)).toBe("nothing yet");
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS, stalledBody)).toEqual({ kind: "unreachable" });
     });
   });
 

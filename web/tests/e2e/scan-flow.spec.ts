@@ -3,7 +3,7 @@
 // playwright.config.ts starts. The submitted address's host name picks what the mock does.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { FAILURE_CODES } from "../../src/lib/scan-api";
+import { FAILURE_CODES, SUBMIT_DEADLINE_MS } from "../../src/lib/scan-api";
 import {
   SCAN_FAILURES,
   SCAN_FAILURE_OPTIONS,
@@ -11,6 +11,7 @@ import {
   SCAN_STARTING,
   SCAN_STEP_NOTES,
   SCAN_STOPS,
+  SCAN_UNREACHABLE,
 } from "../../src/lib/words";
 import { contrast } from "../contrast";
 import { textColours } from "../ground";
@@ -427,6 +428,27 @@ test.describe("scan flow", () => {
     await page.getByRole("button", { name: "I am a person" }).click();
     await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
     expect(asked).toHaveLength(1);
+  });
+
+  test("says the scanner can't be reached when the connection stalls, and lets the person try again", async ({
+    page,
+  }) => {
+    const stalled = `${API}/v1/audits`;
+    // Never answered, as on a connection that has died without closing.
+    await page.route(stalled, () => {});
+    await page.clock.install();
+    const sent = page.waitForRequest(stalled);
+    await scan(page, "https://example.com/stalled");
+    await sent;
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    await page.clock.runFor(SUBMIT_DEADLINE_MS);
+    await expect(page.locator("#scan-problem")).toContainText("The scan didn’t start.");
+    await expect(page.locator("#scan-problem")).toContainText(SCAN_UNREACHABLE);
+
+    await page.unroute(stalled);
+    await heroBox(page).getByRole("button", { name: "Scan" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
   });
 
   test("waits for as long as it takes to tick Cloudflare's box, and says it has to be ticked", async ({ page }) => {

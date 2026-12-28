@@ -2,6 +2,7 @@
 // it (service/src/main/java/dev/probe/api/AuditController.java and ApiErrors.java). Its address
 // comes from NEXT_PUBLIC_PROBE_API at build time (lib/scan-status.ts). Every answer is turned into
 // a plain result here, so the components never read status codes or guess at JSON.
+import { withDeadline } from "./deadline";
 import { isOneOf } from "./one-of";
 import { checkReport } from "./report";
 import type { ViewPage } from "./view-page";
@@ -146,18 +147,37 @@ export function addressToScan(typed: string): string | null {
 }
 
 /**
+ * How long starting a scan may take before the scanner is said to be out of reach. Cloud Run gives
+ * the service 30 seconds and then answers for it (deploy/gcp/09-api-service.sh, --timeout), so
+ * past this nothing is coming.
+ */
+export const SUBMIT_DEADLINE_MS = 45_000;
+
+/**
  * POST /v1/audits, with the bot check's token when there is one (lib/turnstile.ts). `pages` above
  * 1 asks for a check of that many pages of the site; 1 sends no "pages" at all, so a single scan
  * is the same request it always was. Never throws: a network failure (or a CORS refusal, which
- * looks the same) is "unreachable", and so is a request dropped by aborting `signal`.
+ * looks the same) is "unreachable", and so is a request dropped by aborting `signal` or one with
+ * no whole answer after SUBMIT_DEADLINE_MS.
  */
-export async function submitScan(
+export function submitScan(
   api: string,
   url: string,
   fetchFn: Fetch = fetch,
   turnstileToken: string | null = null,
   pages = 1,
   signal?: AbortSignal,
+): Promise<SubmitResult> {
+  return withDeadline(SUBMIT_DEADLINE_MS, signal, (stop) => sendScan(api, url, fetchFn, turnstileToken, pages, stop));
+}
+
+async function sendScan(
+  api: string,
+  url: string,
+  fetchFn: Fetch,
+  turnstileToken: string | null,
+  pages: number,
+  signal: AbortSignal,
 ): Promise<SubmitResult> {
   const body: Record<string, unknown> = { url };
   if (turnstileToken !== null) body.turnstileToken = turnstileToken;
@@ -175,7 +195,7 @@ export async function submitScan(
   }
   const answer = await jsonOrNull(response);
   // Aborted while its body was arriving: cut off, not an answer that can't be read.
-  if (signal?.aborted === true) return { kind: "unreachable" };
+  if (signal.aborted) return { kind: "unreachable" };
   // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour. One
   // still going is as good as started: the person watches it. A finished one is a report from
   // before, and is told apart so nobody takes it for a new one.
