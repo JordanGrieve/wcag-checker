@@ -21,7 +21,7 @@
 #   checks the download's size, not a hash, and Microsoft publishes none to check it against.
 
 # ---- 1. Build the jar, and unpack Playwright's driver for Linux ----
-FROM eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS build
+FROM eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 AS build
 WORKDIR /src
 # The Maven wrapper downloads Maven with curl and unpacks it with unzip; this image has neither.
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && rm -rf /var/lib/apt/lists/*
@@ -57,7 +57,7 @@ RUN CGO_ENABLED=0 go install -trimpath -tags=smokescreen_no_prometheus \
     github.com/stripe/smokescreen@e77be504f8f40ed6f169d0b8791bfdf9deed74d3
 
 # ---- 3. What runs ----
-FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
+FROM eclipse-temurin:25-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb
 ENV PLAYWRIGHT_DRIVER_DIR=/opt/playwright-driver \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=build /opt/playwright-driver /opt/playwright-driver
