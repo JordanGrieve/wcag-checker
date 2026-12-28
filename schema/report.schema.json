@@ -225,7 +225,7 @@
           "minLength": 1
         },
         "title": {
-          "description": "The page's title; empty when it has none.",
+          "description": "The page's title, its first 300 characters and an ellipsis when it is longer; empty when it has none.",
           "type": "string"
         },
         "scannedAt": {

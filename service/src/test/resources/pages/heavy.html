@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Set below</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 sans-serif; background: #fff; color: #111; }
+    .faint { color: #bbb; }
+  </style>
+</head>
+<body>
+  <!--
+    A page out to make its own report huge (AuditQueueTest). Each of these strings is a hundred
+    thousand characters long, and the id is an ancestor of thirty failing texts, so a report that
+    copied it into every selector was over 6 MB for a page of thirty words. The title
+    says the report still names the page.
+  -->
+  <main>
+    <h1>Heavy</h1>
+    <div id="set-below"></div>
+    <label for="field">Search</label> <input id="field">
+  </main>
+  <script>
+    const long = (word) => word.repeat(100000 / word.length);
+    document.title = 'Heavy page ' + long('t');
+    const wrap = document.getElementById('set-below');
+    wrap.id = long('i');
+    for (let i = 0; i < 30; i++) {
+      const p = document.createElement('p');
+      p.className = 'faint';
+      p.textContent = 'Faint ' + i;
+      wrap.append(p);
+    }
+    // Its label isn't in this name, so the voice control check reports it.
+    document.getElementById('field').setAttribute('aria-label', long('n'));
+  </script>
+</body>
+</html>

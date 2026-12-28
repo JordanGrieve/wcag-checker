@@ -31,6 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -249,7 +250,8 @@ class MultiPageCheckTest {
         CheckPages checkPages = new CheckPages(hangs, checks, guard, SITE_LIMIT, EVERYONE_LIMIT, 1000, Duration.ofHours(20));
         // Long enough for the page and the 30 seconds the read needs to start; then the deadline.
         Duration timeout = Duration.ofSeconds(45);
-        AuditWorker worker = new AuditWorker(jobs, guard, pageLoader, pageAudit, JSON, timeout, 1, false, checkPages);
+        AuditWorker worker = new AuditWorker(jobs, guard, pageLoader, pageAudit, JSON, timeout, 1, false, checkPages,
+                DataSize.ofMegabytes(10));
         AuditJobs.Submitted submitted = checks.insert(PageServer.url("/pages/titled.html"), 5);
 
         assertThat(worker.runNext()).isTrue();

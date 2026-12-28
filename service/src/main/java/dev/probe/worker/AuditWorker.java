@@ -14,6 +14,7 @@ import dev.probe.probes.pages.SitePagesProbe;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -28,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -73,6 +75,10 @@ public class AuditWorker {
      * page's own report must not be lost to the deadline for the sake of the others.
      */
     static final Duration TIME_TO_FIND_PAGES = Duration.ofSeconds(30);
+    /** The biggest report kept, as JSON text ({@code probe.worker.max-report}). */
+    private final DataSize maxReport;
+    /** {@code probe.worker.max-report} as it ships, for the constructors for tests. */
+    private static final DataSize MAX_REPORT = DataSize.ofMegabytes(10);
 
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers) {
@@ -82,14 +88,14 @@ public class AuditWorker {
     /** For tests: how long to wait for a bot check that may let the browser through. */
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers, BotCheckPage botChecks) {
-        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, false, null);
+        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, false, null, MAX_REPORT);
         this.botChecks = botChecks;
     }
 
     /** For tests: the start-up checks, with no check's pages to find. */
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers, boolean requireProxy) {
-        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, requireProxy, null);
+        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, requireProxy, null, MAX_REPORT);
     }
 
     /**
@@ -100,7 +106,8 @@ public class AuditWorker {
     @Autowired
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             @Value("${probe.timeout}") Duration timeout, @Value("${probe.worker.max-browsers}") int maxBrowsers,
-            @Value("${probe.worker.require-proxy:false}") boolean requireProxy, CheckPages checkPages) {
+            @Value("${probe.worker.require-proxy:false}") boolean requireProxy, CheckPages checkPages,
+            @Value("${probe.worker.max-report}") DataSize maxReport) {
         if (requireProxy && !pageLoader.proxied()) {
             throw new IllegalStateException("probe.worker.require-proxy is on but probe.browser.proxy is not set:"
                     + " the worker will not scan without its egress proxy");
@@ -123,6 +130,7 @@ public class AuditWorker {
         this.browsers = new Semaphore(maxBrowsers);
         this.maxBrowsers = maxBrowsers;
         this.checkPages = checkPages;
+        this.maxReport = maxReport;
     }
 
     /** How many audits this process may run at once; {@link WorkerRunner} drains with that many threads. */
@@ -314,8 +322,23 @@ public class AuditWorker {
         Path reflow = PageAudit.reflowScreenshot(screenshot);
         byte[] reflowJpeg = Files.exists(reflow) ? Files.readAllBytes(reflow) : null;
         String reportJson = json.writeValueAsString(report);
+        long bytes = reportJson.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > maxReport.toBytes()) {
+            // Everyone who opens it is sent all of it, and the API holds it in memory to do so. The
+            // probes cut what they copy from a page, so only an extraordinary page gets here, and
+            // trying it again would come out the same.
+            log.warn("Audit {}: a report of {} bytes is more than the scanner keeps", claim.id(), bytes);
+            finished(claim, jobs.fail(claim, FailureCode.INTERNAL, "This page's report came to " + inWords(bytes)
+                    + ", more than the scanner keeps (" + inWords(maxReport.toBytes()) + ")."));
+            return;
+        }
         BooleanSupplier store = () -> jobs.finish(claim, reportJson, jpeg, reflowJpeg);
         finished(claim, claim.firstOfCheck() ? checkPages.finish(claim, url, found, store) : store.getAsBoolean());
+    }
+
+    private static String inWords(long bytes) {
+        long kib = Math.ceilDiv(bytes, 1024L);
+        return kib < 1024 ? kib + " KB" : Math.ceilDiv(kib, 1024L) + " MB";
     }
 
     /** How much of {@code probe.timeout} is left of a scan that started at {@code started} (System.nanoTime). */

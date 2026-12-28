@@ -40,6 +40,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.unit.DataSize;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -406,6 +408,44 @@ class AuditQueueTest {
                 .doesNotContain("probe-request-secret")
                 .doesNotContain("/pages/escape.html")
                 .doesNotContain("/leak");
+    }
+
+    /**
+     * A page can't make its own report heavy: a very long title, id or name is cut or left out,
+     * not copied into every finding. Before December 2026 this page's report was over 6 MB.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aPageCannotMakeItsOwnReportHuge() {
+        UUID id = jobs.insert(PageServer.url("/pages/heavy.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        JsonNode report = json.readTree(jobs.report(id).orElseThrow());
+        assertThat(report.at("/target/title").asString()).startsWith("Heavy page ttt").endsWith("t…").hasSize(301);
+        assertThat(report.at("/summary/failed").asInt()).as("the faint texts are still found").isEqualTo(30);
+        assertThat(report.at("/failed/0/selector").asString()).isEqualTo("html > body > main > div > p:nth-of-type(1)");
+        assertThat(report.at("/failed/0/fixes")).as("and still fixed, so their selectors find them").isNotEmpty();
+        assertThat(jobs.find(id).orElseThrow().reportBytes()).isLessThan(300_000);
+    }
+
+    /**
+     * The backstop for whatever else makes a report too big to keep (probe.worker.max-report): the
+     * audit fails, saying so, and isn't tried again, as it would only come out the same.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aReportTooBigToKeepFailsTheAuditOnce() {
+        UUID id = jobs.insert(PageServer.url("/pages/titled.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1, false, null,
+                DataSize.ofKilobytes(2)).drain();
+
+        AuditJobs.Audit audit = jobs.find(id).orElseThrow();
+        assertThat(audit.status()).isEqualTo("failed");
+        assertThat(audit.attemptCount()).isEqualTo(1);
+        assertThat(audit.failureCode()).isEqualTo("internal");
+        assertThat(audit.failureMessage())
+                .matches("This page's report came to \\d+ KB, more than the scanner keeps \\(2 KB\\)\\.");
+        assertThat(audit.reportBytes()).isNull();
     }
 
     /**

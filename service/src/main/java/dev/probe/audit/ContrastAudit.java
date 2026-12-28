@@ -113,7 +113,7 @@ public class ContrastAudit {
                 AuditReport.SCHEMA_VERSION,
                 NOTICE,
                 new Tool("probe", toolVersion()),
-                new Target(requestedUrl.toString(), page.url(), page.title(), Instant.now()),
+                new Target(requestedUrl.toString(), page.url(), cut(page.title()), Instant.now()),
                 new Conditions(
                         "Chromium " + page.context().browser().version(),
                         report.conditions().viewportWidth(),
@@ -137,6 +137,13 @@ public class ContrastAudit {
                 fixGroups, // and ranks axe's rule groups in with these
                 null, // and the evidence screenshot, when asked for
                 null); // and the coverage, once axe's rules are known
+    }
+
+    /** Longest title kept, as the probes keep text (probes/shared.js): a page can set one of any length. */
+    private static final int TITLE_LENGTH = 300;
+
+    private static String cut(String title) {
+        return title.length() > TITLE_LENGTH ? title.substring(0, TITLE_LENGTH) + "…" : title;
     }
 
     /**
