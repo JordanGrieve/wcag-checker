@@ -2,6 +2,7 @@ package dev.probe.worker;
 
 import dev.probe.jobs.AuditJobs;
 import dev.probe.jobs.Checks;
+import dev.probe.jobs.RateLimits;
 import dev.probe.jobs.WorkerLaunches;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -34,14 +35,16 @@ class WorkerRunner implements CommandLineRunner {
     private final WorkerLaunches launches;
     private final AuditJobs jobs;
     private final Checks checks;
+    private final RateLimits limits;
     private final Duration retention;
 
-    WorkerRunner(AuditWorker worker, WorkerLaunches launches, AuditJobs jobs, Checks checks,
+    WorkerRunner(AuditWorker worker, WorkerLaunches launches, AuditJobs jobs, Checks checks, RateLimits limits,
             @Value("${probe.retention}") Duration retention) {
         this.worker = worker;
         this.launches = launches;
         this.jobs = jobs;
         this.checks = checks;
+        this.limits = limits;
         this.retention = retention;
     }
 
@@ -49,8 +52,9 @@ class WorkerRunner implements CommandLineRunner {
      * Drains with as many threads as the process may run browsers ({@code probe.worker.max-browsers}),
      * and returns when every one of them has found nothing more to claim. Then, even if scanning
      * broke, deletes audits that finished more than {@code probe.retention} ago, then the checks
-     * left with no page. A worker runs when someone has scanned, and twice a day whether or not
-     * anyone has (deploy/gcp/16-daily-cleanup.sh).
+     * left with no page, and the limits' counts that are over (visitors' addresses). A worker
+     * runs when someone has scanned, and twice a day whether or not anyone has
+     * (deploy/gcp/16-daily-cleanup.sh).
      */
     @Override
     public void run(String... args) throws Exception {
@@ -78,7 +82,8 @@ class WorkerRunner implements CommandLineRunner {
     private void deleteOld() {
         int removed = jobs.deleteFinishedBefore(retention);
         int emptied = checks.deleteEmptyBefore(retention);
-        log.info("Deleted {} audit(s) that finished more than {} ago, and {} check(s) left empty", removed, retention,
-                emptied);
+        int counts = limits.deleteEnded();
+        log.info("Deleted {} audit(s) that finished more than {} ago, {} check(s) left empty and {} count(s) for limits that are over",
+                removed, retention, emptied, counts);
     }
 }

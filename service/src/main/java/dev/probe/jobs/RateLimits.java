@@ -31,8 +31,8 @@ import org.springframework.stereotype.Repository;
 public class RateLimits {
 
     /**
-     * The longest fixed window any limit uses (the daily ones), which the clean-up keeps clear
-     * of. Calendar-month counts are kept until their month is over.
+     * The longest fixed window any limit uses (the daily ones; api.RateLimiter refuses a longer
+     * one), so a count that began longer ago than this is over ({@link #deleteEnded}).
      */
     public static final Duration LONGEST_WINDOW = Duration.ofDays(1);
 
@@ -99,21 +99,31 @@ public class RateLimits {
                 .single();
         if (counted.count() == 1) {
             // The client's first request in this window: a good moment to forget old windows.
-            // It runs at most once per client per window, so it costs little. The table holds
-            // limits with different windows (an hour, a day), so only rows older than twice the
-            // longest window go: a short window's clean-up must not delete a day's count. A
-            // month's count goes once its month is over, not before.
-            db.sql("""
-                    DELETE FROM rate_limits
-                    WHERE window_start < now() - :seconds * interval '1 second'
-                      AND (left(client, :prefixLength) <> :monthly OR window_start < %s)
-                    """.formatted(MONTH_START))
-                    .param("seconds", 2 * Math.max(seconds, LONGEST_WINDOW.toSeconds()))
-                    .param("prefixLength", MONTHLY.length())
-                    .param("monthly", MONTHLY)
-                    .update();
+            // It runs at most once per client per window, so it costs little.
+            deleteEnded();
         }
         return over(counted, limit);
+    }
+
+    /**
+     * Forgets the counts that are over. Many of their keys hold a visitor's address, and the
+     * privacy page says how long those are kept (web/src/lib/privacy.ts), so the worker also
+     * calls this on its twice-daily run (worker.WorkerRunner), when nobody may be scanning. The
+     * table holds limits with different windows (an hour, a day), so a count goes once the
+     * longest window would be over, and a month's (which holds no address) once its month is.
+     *
+     * @return how many were deleted
+     */
+    public int deleteEnded() {
+        return db.sql("""
+                DELETE FROM rate_limits
+                WHERE window_start <= now() - :seconds * interval '1 second'
+                  AND (left(client, :prefixLength) <> :monthly OR window_start < %s)
+                """.formatted(MONTH_START))
+                .param("seconds", LONGEST_WINDOW.toSeconds())
+                .param("prefixLength", MONTHLY.length())
+                .param("monthly", MONTHLY)
+                .update();
     }
 
     /**

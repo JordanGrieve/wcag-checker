@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import dev.probe.ScannerTestSupport;
 import dev.probe.jobs.AuditJobs;
 import dev.probe.jobs.Checks;
+import dev.probe.jobs.RateLimits;
 import dev.probe.jobs.WorkerLaunches;
 import java.time.Duration;
 import java.util.UUID;
@@ -54,10 +55,14 @@ class RetentionTest {
     @Autowired
     Checks checks;
 
+    @Autowired
+    RateLimits limits;
+
     @BeforeEach
     void emptyTheQueue() {
         db.sql("DELETE FROM audits").update();
         db.sql("DELETE FROM checks").update();
+        db.sql("DELETE FROM rate_limits").update();
     }
 
     @Test
@@ -81,9 +86,35 @@ class RetentionTest {
         UUID old = done(8);
         UUID recent = done(2);
 
-        new WorkerRunner(worker, launches, jobs, checks, keep).run();
+        new WorkerRunner(worker, launches, jobs, checks, limits, keep).run();
 
         assertThat(ids()).containsExactly(recent).doesNotContain(old);
+    }
+
+    /**
+     * The limits' counts hold visitors' addresses, and the privacy page says for how long. The
+     * API forgets old ones as it counts new requests, but nobody may be asking for any: so the
+     * worker, which runs twice a day regardless, deletes those whose window is over. A day's
+     * count is kept for its day, and a month's (which holds no address) for its month.
+     */
+    @Test
+    void theWorkerForgetsAddressesOnceTheirLimitsAreOver() throws Exception {
+        count("client:203.0.113.1", "now() - interval '25 hours'");
+        count("client-day:203.0.113.1", "now() - interval '25 hours'");
+        count("network:203.0.113.0/24", "now() - interval '3 days'");
+        count("download-kib:203.0.113.1", "now() - interval '30 days'");
+        count("client-day:203.0.113.2", "now() - interval '23 hours'");
+        count(RateLimits.MONTH_SCANS, "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'");
+
+        new WorkerRunner(worker, launches, jobs, checks, limits, keep).run();
+
+        assertThat(db.sql("SELECT client FROM rate_limits ORDER BY client").query(String.class).list())
+                .containsExactly("client-day:203.0.113.2", RateLimits.MONTH_SCANS);
+    }
+
+    private void count(String key, String windowStart) {
+        db.sql("INSERT INTO rate_limits (client, window_start, count) VALUES (:key, " + windowStart + ", 1)")
+                .param("key", key).update();
     }
 
     /** The privacy page gives a day: a worker that breaks while scanning must not put it off. */
@@ -95,7 +126,7 @@ class RetentionTest {
         when(broken.maxBrowsers()).thenReturn(1);
         when(broken.drain()).thenThrow(new IllegalStateException("broken on purpose"));
 
-        assertThatThrownBy(() -> new WorkerRunner(broken, launches, jobs, checks, keep).run())
+        assertThatThrownBy(() -> new WorkerRunner(broken, launches, jobs, checks, limits, keep).run())
                 .hasRootCauseMessage("broken on purpose");
 
         assertThat(ids()).containsExactly(recent).doesNotContain(old);
@@ -112,7 +143,7 @@ class RetentionTest {
         // A check younger than the retention is kept, even with no page yet.
         UUID young = check(1);
 
-        new WorkerRunner(worker, launches, jobs, checks, keep).run();
+        new WorkerRunner(worker, launches, jobs, checks, limits, keep).run();
 
         assertThat(ids()).containsExactly(recent);
         assertThat(db.sql("SELECT id FROM checks").query(UUID.class).list())

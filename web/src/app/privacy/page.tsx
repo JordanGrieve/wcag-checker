@@ -68,7 +68,7 @@ const SCANNING: RuledRow[] = [
   {
     title: "Your IP address",
     detail:
-      "Or, for IPv6, the network it is part of. It’s counted against the limits on scans an hour and a day, from each address and each network.",
+      "Or, for IPv6, the network it is part of. It’s counted against the limits on scans, and on how much is downloaded, from each address and each network.",
   },
   {
     title: "What we don’t do",
