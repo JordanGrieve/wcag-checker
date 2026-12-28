@@ -132,6 +132,7 @@ The website reads these at build time:
 | Variable | Required | What it does |
 |---|---|---|
 | `NEXT_PUBLIC_PROBE_API` | No | The hosted scanner's API address. Unset, the scan box is shown switched off. |
+| `NEXT_PUBLIC_SCAN_CLOSED` | No | Set while the scanner is down for days: the date it should open again (`2027-01-01`), or `yes`. The site then says scanning is closed. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | No | Cloudflare Turnstile's public site key for the bot check. Unset, there is no bot check. |
 
 `NEXT_PUBLIC_TURNSTILE_SCRIPT` and `PROBE_EXPORT_DIR` are also read, but only by the tests and

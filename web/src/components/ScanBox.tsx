@@ -1,8 +1,8 @@
 "use client";
 
-// The landing page's URL box. Until NEXT_PUBLIC_PROBE_API is set (lib/scan-api.ts) the box is
-// shown switched off, with a note saying the hosted scan is coming and where to go instead.
-// With it set, submitting starts a scan and goes to its progress page (/scan/?id=), or, with "Also
+// The landing page's URL box. With no hosted scan (lib/scan-status.ts) the box is shown switched
+// off, with a note saying why, that it is coming or closed for now, and where to go instead.
+// With one, submitting starts a scan and goes to its progress page (/scan/?id=), or, with "Also
 // check up to 4 more pages" ticked, a check of several pages and its page (/check/?id=). A refused
 // address, too many scans or the scanner being down is said next to the box: the message is
 // the box's description (aria-describedby) and an alert, and focus goes back to the box when
@@ -12,21 +12,25 @@ import { SiteLink } from "./ui/SiteLink";
 import { useRef, useState } from "react";
 import { EXAMPLE_PATH } from "@/lib/links";
 import { MAX_CHECK_PAGES } from "@/lib/scan-api";
-import { CHECK_PAGES_LABEL, SCAN_HINT } from "@/lib/words";
+import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
+import { CHECK_PAGES_LABEL, SCAN_HINT, scanClosedText } from "@/lib/words";
 import { useBotCheck } from "./useBotCheck";
 import { Button } from "./ui/Button";
 import { ScanProblemAlert, isAddressProblem, useScanSubmit } from "./useScanSubmit";
 
 /**
  * `id` prefixes the box's ids. The landing page's is "scan": the header's "Scan a page" link goes
- * to #scan-url. `name` is the form's name.
+ * to #scan-url. `name` is the form's name. `closed` is why there is no `api`, when the scanner is
+ * shut for now rather than not open yet.
  */
 export function ScanBox({
   api,
+  closed = SCAN_CLOSED,
   id = "scan",
   name = "Scan a page",
 }: {
   api: string | null;
+  closed?: ScanClosed | null;
   id?: string;
   name?: string;
 }) {
@@ -46,15 +50,15 @@ export function ScanBox({
             spellCheck={false}
             placeholder="https://example.com/page"
             disabled
-            aria-describedby={`${id}-coming`}
+            aria-describedby={`${id}-off`}
           />
           <Button type="submit" variant="primary" size="large" disabled>
             Scan
           </Button>
         </div>
-        <p id={`${id}-coming`} className="scan-coming">
-          The hosted scan is coming. Until then, <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink> to find
-          out what you get.
+        <p id={`${id}-off`} className="scan-off">
+          {closed === null ? "The hosted scan is coming." : scanClosedText(closed, "scan")} Until then,{" "}
+          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink> to find out what you get.
         </p>
       </form>
     );

@@ -133,7 +133,7 @@ export function ScanProblemText({ problem }: { problem: ScanProblem }) {
     case "invalid-pages":
       return <>{problem.text}</>;
     case "unreachable":
-      return <>{SCAN_UNREACHABLE} The scan didn&rsquo;t start. Try again in a few minutes.</>;
+      return <>The scan didn&rsquo;t start. {SCAN_UNREACHABLE}</>;
     case "unavailable":
       return <>{SCAN_NOT_STARTED_UNAVAILABLE}</>;
     case "unexpected":

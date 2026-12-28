@@ -20,6 +20,7 @@ import { auditViewPage, failureCode, getAudit, progressStep, type Audit } from "
 import { reportTitle, shownAddress } from "@/lib/overview";
 import { REPORT_KEPT_DAYS } from "@/lib/privacy";
 import { pollAudit } from "@/lib/scan-poll";
+import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
 import type { ViewPage } from "@/lib/view-page";
 import {
   SCAN_FAILURES,
@@ -36,6 +37,7 @@ import { useBotCheck } from "./useBotCheck";
 import { useDocumentTitle } from "./useDocumentTitle";
 import { Button, ButtonLink } from "./ui/Button";
 import { ScanBand, ScanCount } from "./ScanBand";
+import { ScansClosed } from "./ScansClosed";
 import { Pause } from "./ui/Pause";
 import { Unavailable } from "./ui/Unavailable";
 import { ScanProblemAlert, useScanSubmit } from "./useScanSubmit";
@@ -55,7 +57,17 @@ type State =
   | { kind: "gave-up" }
   | { kind: "unexpected"; status: number };
 
-export function ScanPage({ api, mode }: { api: string | null; mode: Mode }) {
+export function ScanPage({
+  api,
+  closed = SCAN_CLOSED,
+  mode,
+}: {
+  api: string | null;
+  /** Why there is no `api`, when the scanner is shut for now rather than not open yet. */
+  closed?: ScanClosed | null;
+  mode: Mode;
+}) {
+  if (closed !== null) return <ScansClosed closed={closed} />;
   if (api === null) {
     return (
       <ScanBand>
@@ -304,8 +316,7 @@ function Body({ state, api, id, onTryAgain }: { state: State; api: string; id: s
     case "unreachable":
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
-          {SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can{" "}
-          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+          {SCAN_UNREACHABLE} Meanwhile you can <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "unavailable":

@@ -4,6 +4,7 @@
 import { OPAQUE, colourName, parseHexColour } from "./colour";
 import { REPORT_KEPT_DAYS } from "./privacy";
 import type { Check, CheckAudit, FailureCode, RateLimit } from "./scan-api";
+import type { ScanClosed } from "./scan-status";
 import type { ReportTab } from "./url-state";
 import type { ContrastFinding, HumanReview, NotTested } from "./report";
 
@@ -48,7 +49,12 @@ export function formatScanDate(iso: string): string {
   }
   const hh = String(date.getUTCHours()).padStart(2, "0");
   const mm = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${hh}:${mm} UTC`;
+  return `${dayText(date)}, ${hh}:${mm} UTC`;
+}
+
+/** A date as "21 November 2026", in UTC. */
+function dayText(date: Date): string {
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 /**
@@ -538,7 +544,26 @@ export function privacyText(scanOn: boolean, botCheckOn: boolean): string {
   return `No analytics, and ${stays} ${scan} Where you can start a scan, Cloudflare Turnstile checks that a person is scanning.`;
 }
 
-export const SCAN_UNREACHABLE = "WCAG Checker's scanner can't be reached right now.";
+/**
+ * Nothing answered. The browser can't tell the scanner being down from the person's own connection
+ * dropping, nor say how long either will last, so this promises no time: in December 2026 it said
+ * "a few minutes" through an outage of days.
+ */
+export const SCAN_UNREACHABLE =
+  "WCAG Checker's scanner can't be reached right now. Check your connection and try again. If that doesn't help, the scanner is down, so try again later.";
+
+/**
+ * What the site says while the scanner is closed for days (lib/scan-status.ts), before the link to
+ * the example report. `what` is what can't be done here.
+ */
+export function scanClosedText({ until }: ScanClosed, what: "scan" | "saved"): string {
+  const closed = "Scanning is closed for now because of a problem on WCAG Checker's side";
+  const back =
+    until === null
+      ? "It will open again once that is fixed."
+      : `It should open again around ${dayText(new Date(until))}.`;
+  return what === "scan" ? `${closed}. ${back}` : `${closed}, so saved reports can’t be shown either. ${back}`;
+}
 
 /** The scanner answered that it can't work: its fault, and it may last, so no "in a few minutes". */
 export const SCAN_NOT_STARTED_UNAVAILABLE =
@@ -720,7 +745,7 @@ export const CHECK_SENTENCES = {
     after: ".",
   },
   unreachable: {
-    before: `${SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can`,
+    before: `${SCAN_UNREACHABLE} Meanwhile you can`,
     link: "see an example report",
     after: ".",
   },

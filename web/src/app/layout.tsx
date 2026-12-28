@@ -7,7 +7,7 @@ import { JUMPED_SCRIPT, LiftIn } from "@/components/LiftIn";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteNav } from "@/components/SiteNav";
 import { SkipLink } from "@/components/SkipLink";
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { LINK_PREVIEW, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./tokens.css";
 import "./globals.css";
@@ -54,8 +54,7 @@ const BEFORE_FIRST_PAINT =
   'setTimeout(function(){d.removeAttribute("data-view-pending")},8000)}';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  // Read at build time, written out in full so Next.js can put its value in.
-  const scanOn = scanApiBase(process.env.NEXT_PUBLIC_PROBE_API) !== null;
+  const scanOn = SCAN_API !== null;
   return (
     // The scripts below mark <html> (data-js, data-view-pending, data-jumped) before React starts.
     // React never sees the marks in the built HTML; suppressHydrationWarning keeps the development

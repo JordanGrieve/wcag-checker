@@ -1,8 +1,7 @@
 // The hosted scanner's API (FRONTEND-PLAN §5, "The API contract"), as the Java service answers
 // it (service/src/main/java/dev/probe/api/AuditController.java and ApiErrors.java). Its address
-// comes from NEXT_PUBLIC_PROBE_API at build time; until that is set the scan box says the hosted
-// scan is coming. Every answer is turned into a plain result here, so the components never read
-// status codes or guess at JSON.
+// comes from NEXT_PUBLIC_PROBE_API at build time (lib/scan-status.ts). Every answer is turned into
+// a plain result here, so the components never read status codes or guess at JSON.
 import { isOneOf } from "./one-of";
 import { checkReport } from "./report";
 import type { ViewPage } from "./view-page";

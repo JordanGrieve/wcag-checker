@@ -19,6 +19,7 @@ import { EXAMPLE_PATH, checkHref, permalinkHref } from "@/lib/links";
 import { frameLabel, overviewSentence, shownAddress } from "@/lib/overview";
 import { failureCode, getCheck, type Check, type CheckAudit } from "@/lib/scan-api";
 import { pollCheck } from "@/lib/scan-poll";
+import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
 import {
   CHECK_GAVE_UP,
   CHECK_HEADINGS,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/words";
 import { FixSamples } from "./FixSamples";
 import { ScanBand, ScanCount } from "./ScanBand";
+import { ScansClosed } from "./ScansClosed";
 import { useDocumentTitle } from "./useDocumentTitle";
 import { Button, ButtonLink } from "./ui/Button";
 import { Pause } from "./ui/Pause";
@@ -64,7 +66,15 @@ type State =
   | { kind: "gave-up" }
   | { kind: "unexpected"; status: number };
 
-export function CheckPage({ api }: { api: string | null }) {
+export function CheckPage({
+  api,
+  closed = SCAN_CLOSED,
+}: {
+  api: string | null;
+  /** Why there is no `api`, when the scanner is shut for now rather than not open yet. */
+  closed?: ScanClosed | null;
+}) {
+  if (closed !== null) return <ScansClosed closed={closed} />;
   if (api === null) {
     return (
       <ScanBand>

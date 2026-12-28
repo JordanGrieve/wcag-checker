@@ -48,6 +48,12 @@ The scan box needs the hosted scanner's API (`service/`, profile `api`), set at 
 box is shown switched off, with a note that the hosted scan is coming and a link to the example
 report, and `/scan/` and `/r/` say the hosted scan isn't available.
 
+When the scanner is down for days, not moments, set `NEXT_PUBLIC_SCAN_CLOSED` as well
+(`lib/scan-status.ts`) to the day it should open again (`2027-01-01`), or to `yes` when nobody
+knows, and redeploy. The scan box is then switched off and says why and until when, the "Scan a
+page" links go, and `/scan/`, `/r/` and `/check/` say so at once instead of asking a scanner that
+isn't there. Unset it and redeploy to open again.
+
 The bot check (`lib/turnstile.ts`, `components/useBotCheck.tsx`): with
 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set (Cloudflare Turnstile's site key, public by design), both
 scan buttons load Cloudflare's script and run its widget, "interaction-only": most people see

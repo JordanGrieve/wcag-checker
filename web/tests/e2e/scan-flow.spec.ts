@@ -327,7 +327,7 @@ test.describe("scan flow", () => {
     await scan(page, "https://example.com/down");
     const problem = page.locator("#scan-problem");
     await expect(problem).toContainText(
-      "WCAG Checker's scanner can't be reached right now. The scan didn’t start. Try again in a few minutes.",
+      "The scan didn’t start. WCAG Checker's scanner can't be reached right now. Check your connection and try again. If that doesn't help, the scanner is down, so try again later.",
     );
 
     // A progress page whose scanner goes away says the same once it has retried.

@@ -1346,7 +1346,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   cursor: not-allowed;
 }
 
-.scan-coming,
+.scan-off,
 .scan-hint {
   max-width: var(--measure);
   margin: var(--space-3) 0 0;
