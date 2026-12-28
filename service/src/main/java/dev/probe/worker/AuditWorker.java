@@ -217,6 +217,9 @@ public class AuditWorker {
             // A report on the check would describe the service's page as the site's.
             finished(claim, jobs.fail(claim, FailureCode.SITE_BLOCKED, url.getHost() + " showed " + e.service()
                     + "'s bot check instead of its page, so there was nothing of the site's to scan."));
+        } catch (PageLoader.StoppedException e) {
+            // Not tried again: the page would do the same.
+            finished(claim, jobs.fail(claim, FailureCode.LOAD_FAILED, e.getMessage()));
         } catch (PageLoader.TimeoutException e) {
             if (made[0] != null) {
                 // The deadline ran out while a check's first page was reading the site's other

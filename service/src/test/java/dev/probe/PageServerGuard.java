@@ -35,7 +35,8 @@ final class PageServerGuard extends UrlGuard {
 
     @Override
     public void checkRequest(String raw) {
-        if (!isPageServer(raw)) {
+        // Its WebSockets are the same server's: ws://127.0.0.1:<port>/ for http://127.0.0.1:<port>/.
+        if (!isPageServer(raw == null ? null : raw.replaceFirst("^ws:", "http:"))) {
             super.checkRequest(raw);
         }
     }

@@ -7,9 +7,12 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Request;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.WebSocket;
+import com.microsoft.playwright.WebSocketFrame;
 import com.microsoft.playwright.WebSocketRoute;
 import com.microsoft.playwright.options.ServerAddr;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +39,11 @@ import java.util.Set;
  * that resolved to a public address for the check and a private one for the connection (DNS
  * rebinding) cannot get its answer into the page. The request has still been sent by then; the
  * egress proxy (S3) is what stops it being sent.
+ *
+ * <p>A WebSocket opened inside a worker can't be checked or refused here: Playwright only says
+ * that it opened. Those are counted, and so is what every WebSocket sends and receives; past the
+ * limits the whole scan is stopped ({@link #stopped()}). The addresses they may reach are the
+ * egress proxy's to refuse.
  *
  * <p>All of this runs on the Playwright thread, inside whatever call the page is busy with, so
  * the fields need no locking.
@@ -64,11 +72,19 @@ final class RequestFilter {
     private final URI proxy;
     private Page page;
     private Outcome outcome;
+    /** What the page's requests and their answers add up to. */
     private long bytes;
     /** Requests that went out (passed the gate), in all and by host. */
     private int requests;
     private final Map<String, Integer> requestsByHost = new HashMap<>();
     private final List<String> refused = new ArrayList<>();
+    /** The WebSockets let through by {@link #handleWebSocket} that the browser hasn't opened yet. */
+    private final List<String> expectedSockets = new ArrayList<>();
+    /** WebSockets that opened without {@link #handleWebSocket} being asked: those of workers. */
+    private int workerSockets;
+    /** What every WebSocket has sent and received, workers' included. */
+    private long socketBytes;
+    private String stopped;
 
     RequestFilter(RequestGate gate, PageLoader.Limits limits) {
         this(gate, limits, null);
@@ -92,6 +108,9 @@ final class RequestFilter {
         this.page = mainPage;
         context.route(url -> true, this::handle);
         context.routeWebSocket(url -> true, this::handleWebSocket);
+        mainPage.onWebSocket(this::watch);
+        // A popup is closed as it opens (PageLoader), but its workers may be quicker.
+        context.onPage(popup -> popup.onWebSocket(this::watch));
     }
 
     /** Forgets the outcome of the previous navigation of the page. */
@@ -102,6 +121,11 @@ final class RequestFilter {
     /** What happened to the page's latest navigation, or null if nothing out of the ordinary. */
     Outcome outcome() {
         return outcome;
+    }
+
+    /** Why the scan was stopped, for the person who asked for it, or null if it wasn't. */
+    String stopped() {
+        return stopped;
     }
 
     /** The URLs of the requests refused so far. */
@@ -124,7 +148,7 @@ final class RequestFilter {
             route.resume();
             return;
         }
-        Optional<String> overLimit = countRequest(url);
+        Optional<String> overLimit = countRequest(url, sentSize(request, url));
         if (overLimit.isPresent()) {
             fail(route, isPage, overLimit.get());
             return;
@@ -160,7 +184,8 @@ final class RequestFilter {
                 refuse(route, next, false, refusal.get());
                 return;
             }
-            Optional<String> overLimit = countRequest(next);
+            // The driver sends the body again on every hop.
+            Optional<String> overLimit = countRequest(next, sentSize(request, next));
             if (overLimit.isPresent()) {
                 fail(route, false, overLimit.get());
                 return;
@@ -203,11 +228,25 @@ final class RequestFilter {
     }
 
     /**
-     * Counts a request about to go out, and says why not if it would be one too many: in all
-     * ({@link PageLoader.Limits#maxRequests()}) or to its host
-     * ({@link PageLoader.Limits#maxRequestsPerHost()}). A refused one isn't counted.
+     * How much a request to {@code url} sends: its address, headers and body, all of which the
+     * page chooses.
      */
-    private Optional<String> countRequest(String url) {
+    private static long sentSize(Request request, String url) {
+        long size = url.length();
+        for (Map.Entry<String, String> header : request.headers().entrySet()) {
+            size += header.getKey().length() + header.getValue().length();
+        }
+        byte[] body = request.postDataBuffer();
+        return body == null ? size : size + body.length;
+    }
+
+    /**
+     * Counts a request of {@code sent} bytes about to go out, and says why not if it would be one
+     * too many: in all ({@link PageLoader.Limits#maxRequests()}), to its host
+     * ({@link PageLoader.Limits#maxRequestsPerHost()}) or too much to send
+     * ({@link PageLoader.Limits#maxTotalBytes()}). A refused one isn't counted.
+     */
+    private Optional<String> countRequest(String url, long sent) {
         if (requests >= limits.maxRequests()) {
             return Optional.of("more than " + limits.maxRequests() + " requests in one scan");
         }
@@ -216,6 +255,13 @@ final class RequestFilter {
         if (toHost >= limits.maxRequestsPerHost()) {
             return Optional.of("more than " + limits.maxRequestsPerHost() + " requests to " + host + " in one scan");
         }
+        if (sent > limits.maxResponseBytes()) {
+            return Optional.of("a request that sends more than " + size(limits.maxResponseBytes()));
+        }
+        if (bytes + sent > limits.maxTotalBytes()) {
+            return Optional.of("the page sends and loads more than " + size(limits.maxTotalBytes()));
+        }
+        bytes += sent;
         requests++;
         requestsByHost.put(host, toHost + 1);
         return Optional.empty();
@@ -254,14 +300,53 @@ final class RequestFilter {
             socket.close();
             return;
         }
-        Optional<String> overLimit = countRequest(socket.url());
+        Optional<String> overLimit = countRequest(socket.url(), socket.url().length());
         if (overLimit.isPresent()) {
             refused.add(socket.url());
             socket.close();
             return;
         }
+        expectedSockets.add(socket.url());
         // Connects the page's WebSocket to the real server and passes messages both ways.
         socket.connectToServer();
+    }
+
+    /**
+     * Told of every WebSocket the browser opens, in the page, its frames and all their workers.
+     * One {@link #handleWebSocket} let through is already counted; any other is a worker's.
+     */
+    private void watch(WebSocket socket) {
+        if (!expectedSockets.remove(socket.url())) {
+            workerSockets++;
+            if (workerSockets > limits.maxRequestsPerHost()) {
+                stop("The page's workers opened more than " + limits.maxRequestsPerHost() + " WebSockets, so the scan was stopped.");
+                return;
+            }
+        }
+        socket.onFrameSent(this::moved);
+        socket.onFrameReceived(this::moved);
+    }
+
+    /** Adds what one message carries, either way, to what WebSockets have moved. */
+    private void moved(WebSocketFrame frame) {
+        // A message is text or bytes; the other one is null.
+        String text = frame.text();
+        socketBytes += text == null ? frame.binary().length : text.getBytes(StandardCharsets.UTF_8).length;
+        if (socketBytes > limits.maxTotalBytes()) {
+            stop("The page sent and received more than " + size(limits.maxTotalBytes()) + " through WebSockets, so the scan was stopped.");
+        }
+    }
+
+    /**
+     * Ends the scan by closing the page, and its workers with it. Whatever Playwright call the
+     * page is busy with then fails, and {@link PageLoader} says why instead.
+     */
+    private void stop(String message) {
+        if (stopped != null) {
+            return;
+        }
+        stopped = message;
+        page.close();
     }
 
     /**

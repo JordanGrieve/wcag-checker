@@ -93,9 +93,9 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
    a month, and 20 hours of scanning a month). Every request: 600 a minute per address;
    screenshots 30 a minute per address; reports and screenshots 100 MB an hour per address and
    400 MB for everyone, under half of what trips the wire below. A screenshot is stored at
-   2 MB at most; a scanned page may make 400 requests (100 per host); a failing scan is tried
-   twice. All behind Cloudflare's bot check, which the API refuses to start without. The API
-   runs at most 3 instances, a worker at most 30 minutes.
+   2 MB at most; a scanned page may make 400 requests (100 per host), which send and load 100 MB
+   at most; a failing scan is tried twice. All behind Cloudflare's bot check, which the API
+   refuses to start without. The API runs at most 3 instances, a worker at most 30 minutes.
 2. **Tripwires, within minutes (step 15).** Cloud Monitoring watches usage itself, not the bill:
    more than 30,000 API requests in 10 minutes, 1 GiB sent in an hour, 2 GiB of logs in an hour
    or 40 worker runs in an hour each close the API and email you. Warnings that only email:

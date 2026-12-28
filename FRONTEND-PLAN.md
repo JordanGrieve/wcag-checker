@@ -307,8 +307,9 @@ GET /v1/checks/{id}
   - Chromium's request routing does not see redirect hops, so the worker fetches every request
     itself with redirects off and checks each hop. It also checks the address each fetch really
     connected to, so a rebound name's answer never reaches the page;
-  - WebSockets are checked, service workers blocked, WebRTC may send no UDP, downloads refused,
-    dialogs dismissed, popups closed, at most 10 redirects, and size limits;
+  - WebSockets are checked, service workers and shared workers blocked, WebRTC may send no UDP,
+    downloads refused, dialogs dismissed, popups closed, at most 10 redirects, and limits on the
+    number of requests and on what they send and load;
   - the rate limit is per client in Postgres (10 per 10 minutes, cached answers free), with
     `X-Forwarded-For` read by a configured number of trusted proxies (default: not at all).
     Tightened 24 November 2026: per address 3 an hour and 10 a day, per site 5 a day, everyone together 75 a day, a cache of an
@@ -317,8 +318,9 @@ GET /v1/checks/{id}
     and with `probe.api.max-queued` audits waiting new ones get the contract's 429 (no new code).
 - **Known gaps, closed by the egress proxy (S3):**
   - DNS rebinding: the worker sees the connected address only after the request was sent;
-  - a WebSocket opened inside a dedicated worker is not seen by Playwright. Today only Chromium's
-    own Local Network Access check stops it (tested);
+  - where a WebSocket opened inside a dedicated worker goes can't be checked, only how many there
+    are and how much they move (past the limits, the scan is stopped). Before the proxy, only
+    Chromium's own Local Network Access check kept them off private addresses (tested);
   - connections no request interception sees: `<link rel=preconnect>` (TCP only, no request),
     WebTransport.
   **No public URL until the proxy is in place.**

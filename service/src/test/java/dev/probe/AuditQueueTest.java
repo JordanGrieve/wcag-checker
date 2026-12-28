@@ -448,6 +448,21 @@ class AuditQueueTest {
         assertThat(audit.reportBytes()).isNull();
     }
 
+    /** A page past a limit that ends its scan (its workers' WebSockets) fails, saying so, and isn't tried again. */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aScanStoppedAtALimitFailsTheAuditOnce() {
+        UUID id = jobs.insert(PageServer.url("/pages/worker-sockets.html"));
+        PageLoader capped = new PageLoader(PageLoader.Limits.DEFAULT.withRequests(400, 10));
+        new AuditWorker(jobs, guard, capped, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        AuditJobs.Audit audit = jobs.find(id).orElseThrow();
+        assertThat(audit.status()).isEqualTo("failed");
+        assertThat(audit.attemptCount()).isEqualTo(1);
+        assertThat(audit.failureCode()).isEqualTo("load-failed");
+        assertThat(audit.failureMessage()).isEqualTo("The page's workers opened more than 10 WebSockets, so the scan was stopped.");
+    }
+
     /**
      * DNS rebinding as the worker sees it when the egress proxy stops the connection: the name
      * was public when it was checked, the page then failed to load (the proxy's refusal reaches

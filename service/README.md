@@ -127,13 +127,18 @@ redirect of the page itself is followed by navigating again, so the page keeps i
 subresource and frame redirects are followed inside the fetch, so such a resource sees its first
 URL as its own. After each fetch the address the driver really connected to is checked too, so
 an answer from a private address never reaches the page. Also:
-- WebSockets go through `routeWebSocket` and the same check;
-- service workers are blocked; dedicated workers' fetches are routed and checked;
+- WebSockets go through `routeWebSocket` and the same check. One opened inside a dedicated worker
+  doesn't: Playwright only says it opened. Those are counted, and what every WebSocket sends and
+  receives is measured; a scan whose workers open over 100, or whose WebSockets move over 100 MB,
+  is stopped and fails as `load-failed`, saying so;
+- service workers are blocked, and there are no shared workers (`--disable-shared-workers`), as
+  neither's fetches would be checked; dedicated workers' fetches are routed and checked;
 - WebRTC may send no UDP (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`);
 - downloads are refused, dialogs (alert, confirm, prompt) dismissed, popups closed;
-- at most 10 redirects for the page and for each request; an answer over 25 MB, or answers
-  adding up to over 100 MB, are refused (judged by `Content-Length`, so a streamed answer
-  without one is not counted);
+- at most 400 requests, 100 to any one host, and 10 redirects for the page and for each request;
+- a request that sends over 25 MB (address, headers and body), or an answer over 25 MB, is
+  refused, and so is whatever would take all of them past 100 MB together. An answer is judged by
+  its `Content-Length`, or, sent without one, by what arrived;
 - a refused page fails the audit as `blocked-address` (or `load-failed` when the reason is not
   an address, such as a port); a refused subresource just fails in the page, and the refusals
   are logged (the report is unchanged).
@@ -195,12 +200,13 @@ arriving, a script that loops before the load event, and one that loops after it
 **Not done in S2, and why** (the first three are closed by S3's egress proxy, below):
 - DNS rebinding was only half closed: the connected address is checked after the request was
   sent, so a rebound name still got one request through (with no answer back).
-- A WebSocket opened inside a dedicated worker is seen neither by `routeWebSocket` nor by
-  routing. Chromium's own Local Network Access check refuses it (a page handed over by the
-  interception counts as public); `BrowserRequestsTest` checks that it does.
+- Where a WebSocket opened inside a dedicated worker connects to isn't checked (only counted, see
+  above). Chromium's own Local Network Access check refuses a private address (a page handed over
+  by the interception counts as public); `BrowserRequestsTest` checks that it does.
 - `<link rel=preconnect>` opens a TCP connection without a request, and WebTransport is not
   intercepted.
-- Size limits trust `Content-Length`; the driver buffers each answer whole before it is checked.
+- Size limits trust a `Content-Length` when there is one; the driver buffers each answer whole
+  before it is checked.
 - The driver's TLS (Node's) has no AIA fetching, unlike Chromium's, so a site that sends an
   incomplete certificate chain may fail to load as `load-failed`.
 
