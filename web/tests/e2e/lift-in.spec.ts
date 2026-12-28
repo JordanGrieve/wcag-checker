@@ -125,9 +125,21 @@ test.describe("as a page opens", () => {
     "/example/audit/",
     "/no-such-page/",
   ]) {
-    test(`${path}: what is in view rises into place, and ends in place`, async ({ page }) => {
+    test(`${path}: what is in view rises into place, readable all the way, and ends in place`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
+      // How see-through each part is as its rise begins, and through the wait before it (the same
+      // first keyframe). Faded in, the hero counted as shown a second after it could have been.
+      await page.addInitScript(() => {
+        const starts: string[] = [];
+        Object.assign(window, { starts });
+        document.addEventListener("animationstart", (event) => {
+          if (event.animationName === "lift-in") starts.push(getComputedStyle(event.target as Element).opacity);
+        });
+      });
       await page.goto(path);
+      const starts = () => page.evaluate(() => (window as unknown as { starts: string[] }).starts);
+      await expect.poll(async () => (await starts()).length).toBeGreaterThan(0);
+      expect(new Set(await starts())).toEqual(new Set(["1"]));
       const first = page.locator("[data-lift]").first();
       await expect(first).toBeInViewport();
       expect(await riseOf(first)).toBe("lift-in");

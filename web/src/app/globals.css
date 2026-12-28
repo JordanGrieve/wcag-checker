@@ -4701,11 +4701,13 @@ div.group-fix + div.group-fix {
   }
 }
 
-/* Lift-in: a part of a page marked data-lift rises a little way into place, fading in.
-   - As the page opens, what is in view rises, each part a moment after the one before it. This
-     is CSS alone, so it runs (and ends) without JavaScript.
-   - What is below the window waits (components/LiftIn.tsx marks it waiting) and lifts the first
-     time it scrolls into view (lifting); a part shown at once is marked shown.
+/* Lift-in: a part of a page marked data-lift rises a little way into place.
+   - As the page opens, what is in view rises, each part a moment after the one before it. It
+     can be read all the way up: faded in as well, the main heading and picture of a page took
+     about a second longer to show on a slow phone (LCP, December 2026). This is CSS alone, so it
+     runs (and ends) without JavaScript.
+   - What is below the window waits (components/LiftIn.tsx marks it waiting) and lifts, fading
+     in, the first time it scrolls into view (lifting); a part shown at once is marked shown.
    - Opened at a place part-way down (an address with a #), nothing rises: the browser scrolls to
      where a part is drawn, and a rise after that would carry it under the header (2.4.11). The
      script in layout.tsx marks <html> data-jumped before anything is drawn.
@@ -4713,14 +4715,13 @@ div.group-fix + div.group-fix {
    with reduced motion nothing waits or rises (2.3.3). `translate` leaves any transform alone. */
 @keyframes lift-in {
   from {
-    opacity: 0;
     translate: 0 var(--lift-distance);
   }
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
   html:not([data-jumped]) [data-lift]:not([data-lift-state]) {
-    /* Backwards: hidden through its turn's wait, and nothing held once in place. */
+    /* Backwards: lowered through its turn's wait, and nothing held once in place. */
     animation: lift-in var(--lift-duration) var(--ease-out) backwards;
     animation-delay: calc(var(--lift-order, 0) * var(--lift-stagger));
   }
