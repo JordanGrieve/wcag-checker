@@ -104,7 +104,7 @@ class SharedHelpersTest {
     /** Without these, a page whose shadow roots didn't attach, or whose cases went, would pass. */
     @Test
     void thePageHasCasesOfEveryKind() {
-        assertThat(cases).as("cases inside shadow roots").filteredOn(c -> c.get("inShadowRoot").equals(true)).hasSize(3);
+        assertThat(cases).as("cases inside shadow roots").filteredOn(c -> c.get("inShadowRoot").equals(true)).hasSize(4);
         assertThat(cases).as("selector cases").filteredOn(c -> c.get("expectSelector") != null).hasSizeGreaterThan(8);
         assertThat(cases).as("isShown cases, each way")
                 .filteredOn(c -> c.get("expectShown") != null).extracting(c -> c.get("expectShown"))

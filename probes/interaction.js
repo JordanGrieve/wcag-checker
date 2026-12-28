@@ -21,12 +21,12 @@
  * and computedRole, switched on by PageLoader's --enable-blink-features=ComputedAccessibilityInfo),
  * the same names screen readers and voice control get. Without the switch they are empty.
  *
- * selectorFor and htmlOf are probes/shared.js's, passed in as `shared`.
+ * selectorFor, cut and htmlOf are probes/shared.js's, passed in as `shared`.
  */
 (shared) => {
   'use strict';
 
-  const { selectorFor, htmlOf } = shared;
+  const { selectorFor, cut, htmlOf } = shared;
   /** How far apart the points tested for covering content are, at most, across one element. */
   const COVER_GRID = 4;
   /** At most this many clickable-looking elements are reported, the first in page order. */
@@ -307,7 +307,7 @@
       id,
       selector: selectorFor(element),
       html: htmlOf(element),
-      name: nameOf(element),
+      name: cut(nameOf(element)),
       role: roleOf(element),
       tabindex: positiveTabindex(element),
       modal: isModal(element),
@@ -399,7 +399,7 @@
       pointerOnly.push({
         selector: selectorFor(element),
         html: htmlOf(element),
-        name: nameOf(element),
+        name: cut(nameOf(element)),
         role: roleOf(element),
       });
     }
@@ -411,7 +411,7 @@
         tabindexes.push({
           selector: selectorFor(element),
           html: htmlOf(element),
-          name: nameOf(element),
+          name: cut(nameOf(element)),
           tabindex: value,
         });
       }
@@ -432,8 +432,8 @@
         skipLink = {
           selector: selectorFor(element),
           html: htmlOf(element),
-          name: nameOf(element),
-          href,
+          name: cut(nameOf(element)),
+          href: cut(href),
           targetFound: target !== null,
           targetShown: target !== null && isRendered(target),
         };
@@ -518,8 +518,9 @@
       results.push({
         selector: selectorFor(field),
         html: htmlOf(field),
-        label,
-        name,
+        // Cut only here: compared above whole, as a consent's label can be a long paragraph.
+        label: cut(label),
+        name: cut(name),
         role: roleOf(field),
         longLabel: said.split(' ').length > LONG_LABEL_WORDS,
       });

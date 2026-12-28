@@ -37,6 +37,18 @@
     <div id="twice-a"><span id="dup" data-case="an id used twice is not used"
                             data-expect-selector="#twice-a > span">One</span></div>
     <div id="twice-b"><span id="dup">Two</span></div>
+    <!-- An id or an element's name is repeated in the selector of everything inside it, so a page
+         could make its report as heavy as it liked with one very long one. -->
+    <div id="long-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"><u
+      data-case="an id over 200 characters is not used" data-expect-selector="#main > div:nth-of-type(3) > u">Long id</u></div>
+    <section id="names">
+      <p>Before</p>
+      <long-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+        data-case="an element's name over 100 characters is not used, only its place"
+        data-expect-selector="#names > *:nth-child(2)">Long name</long-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy>
+      <o:p data-case="a name with CSS punctuation is escaped, as Word's &lt;o:p&gt; is"
+           data-expect-selector="#names > o\:p">Word</o:p>
+    </section>
   </main>
   <article>
     <b data-case="with no id above it, a path from the root element"
@@ -55,6 +67,9 @@
           </template>
         </div>
       </section>
+      <em>First of two at the top</em>
+      <em data-case="one of two alike at the top of a shadow root says which"
+          data-expect-selector="#host >>> em:nth-of-type(2)">Second</em>
       <slot></slot>
     </template>
     <span data-case="a host's own child, shown through a slot, is in the page"
