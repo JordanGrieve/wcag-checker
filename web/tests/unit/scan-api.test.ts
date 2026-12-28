@@ -37,6 +37,12 @@ const failing: Fetch = async () => {
   throw new TypeError("Failed to fetch");
 };
 
+/** A fetch that never answers, until its signal is aborted. */
+const stalled: Fetch = (_, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+  });
+
 /** An audit as the service sends it (AuditController.AuditView), with these fields changed. */
 function auditBody(changes: Partial<Record<keyof Audit, unknown>> = {}) {
   return {
@@ -100,6 +106,23 @@ describe("submitScan", () => {
     expect(calls[0]?.init?.method).toBe("POST");
     expect(calls[0]?.init?.headers).toEqual({ "Content-Type": "application/json" });
     expect(calls[0]?.init?.body).toBe(JSON.stringify({ url: "https://example.com/" }));
+  });
+
+  it("drops the request when the caller's signal is aborted, before the answer or as it is read", async () => {
+    const beforeAnswer = new AbortController();
+    const dropped = submitScan(API, "https://example.com/", stalled, null, 1, beforeAnswer.signal);
+    beforeAnswer.abort();
+    expect(await dropped).toEqual({ kind: "unreachable" });
+
+    // The answer's body stops arriving: what was read of it isn't an answer in the wrong shape.
+    const duringBody = new AbortController();
+    const cutOff: Fetch = async () => {
+      duringBody.abort();
+      return new Response('{"id": "0000', { status: 202 });
+    };
+    expect(await submitScan(API, "https://example.com/", cutOff, null, 1, duringBody.signal)).toEqual({
+      kind: "unreachable",
+    });
   });
 
   it("sends the bot check's token with the address when there is one", async () => {

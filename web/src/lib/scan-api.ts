@@ -149,7 +149,7 @@ export function addressToScan(typed: string): string | null {
  * POST /v1/audits, with the bot check's token when there is one (lib/turnstile.ts). `pages` above
  * 1 asks for a check of that many pages of the site; 1 sends no "pages" at all, so a single scan
  * is the same request it always was. Never throws: a network failure (or a CORS refusal, which
- * looks the same) is "unreachable".
+ * looks the same) is "unreachable", and so is a request dropped by aborting `signal`.
  */
 export async function submitScan(
   api: string,
@@ -157,6 +157,7 @@ export async function submitScan(
   fetchFn: Fetch = fetch,
   turnstileToken: string | null = null,
   pages = 1,
+  signal?: AbortSignal,
 ): Promise<SubmitResult> {
   const body: Record<string, unknown> = { url };
   if (turnstileToken !== null) body.turnstileToken = turnstileToken;
@@ -167,11 +168,14 @@ export async function submitScan(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
   } catch {
     return { kind: "unreachable" };
   }
   const answer = await jsonOrNull(response);
+  // Aborted while its body was arriving: cut off, not an answer that can't be read.
+  if (signal?.aborted === true) return { kind: "unreachable" };
   // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour. One
   // still going is as good as started: the person watches it. A finished one is a report from
   // before, and is told apart so nobody takes it for a new one.

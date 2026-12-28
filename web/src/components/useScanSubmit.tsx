@@ -5,7 +5,7 @@
 // by the landing page's scan box and by "Scan again" after a scan fails. A refusal stays on the
 // page, as a problem the caller shows next to its control.
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkHref, permalinkHref, scanHref } from "@/lib/links";
 import { addressToScan, submitScan, type EarlierScan, type SubmitResult } from "@/lib/scan-api";
 import {
@@ -75,23 +75,29 @@ export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string |
   const [busy, setBusy] = useState(false);
   // Counts the answers, so the same problem twice is still announced twice (see ScanProblemText).
   const [answers, setAnswers] = useState(0);
-  const sending = useRef(false);
+  // The scan being sent, dropped when the person leaves the page: they've gone to do something
+  // else, and an answer coming late would take them away from it to the scan's own page.
+  const sending = useRef<AbortController | null>(null);
+  useEffect(() => () => sending.current?.abort(), []);
 
   /** `pages` above 1 asks for a check of that many pages of the site, which has its own page (/check/). */
   async function start(typed: string, pages = 1): Promise<ScanProblem | null> {
-    if (sending.current) return null;
+    if (sending.current !== null) return null;
     const url = addressToScan(typed);
     let next: ScanProblem | null = null;
     if (url === null) {
       next = { kind: "empty" };
     } else {
-      sending.current = true;
+      const request = new AbortController();
+      sending.current = request;
       setBusy(true);
       setProblem(null);
       const token = await botCheck.token();
-      const result = await submitScan(api, url, fetch, token, pages);
+      if (request.signal.aborted) return null;
+      const result = await submitScan(api, url, fetch, token, pages, request.signal);
+      if (request.signal.aborted) return null;
       botCheck.reset();
-      sending.current = false;
+      sending.current = null;
       setBusy(false);
       if (result.kind === "started") {
         // A service that started no check (one from before checks) still scans the first page.

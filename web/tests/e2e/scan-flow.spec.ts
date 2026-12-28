@@ -470,6 +470,42 @@ test.describe("scan flow", () => {
     await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
   });
 
+  test("somebody who leaves while their scan is being sent isn't pulled back to it", async ({ page }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(`${API}/v1/audits`, async (route) => {
+      await answered;
+      // The page may have dropped the request by now, which is what it should do.
+      await route.continue().catch(() => {});
+    });
+    await scan(page, "https://example.com/left-behind");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    const dropped = page.waitForEvent("requestfailed", (request) => request.url() === `${API}/v1/audits`);
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(/\/privacy\/$/);
+    answer();
+    await dropped;
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/\/privacy\/$/);
+  });
+
+  test("somebody who leaves before ticking Cloudflare's box starts no scan", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") sent.push(request.url());
+    });
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/never-ticked");
+    // The box answers late, after the page that asked has gone.
+    const tick = await heroBox(page).getByRole("button", { name: "I am a person" }).elementHandle();
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(/\/privacy\/$/);
+    await tick?.evaluate((button) => (button as HTMLButtonElement).click());
+    await page.waitForLoadState("networkidle");
+    expect(sent).toEqual([]);
+    await expect(page).toHaveURL(/\/privacy\/$/);
+  });
+
   test("the page for an unknown address has its own scan box", async ({ page }) => {
     const response = await page.goto("/no-such-page/");
     expect(response?.status()).toBe(404);
