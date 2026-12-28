@@ -155,11 +155,12 @@ The same address again within an hour gets the earlier audit (200), unless it fa
 service does. The mock also stands in for Turnstile: it serves a fake of Cloudflare's script at
 `/turnstile/v0/api.js` (the scan build loads it instead of Cloudflare's), whose widget hands out
 tokens, and any scan that starts something needs one it hasn't seen before (403 otherwise).
-`PROBE_MOCK_BOT_CHECK=off` drops that, for a dev server without the site key. A GET of an unknown or non-UUID id is 404. The service being down is the mock not
-running (the e2e tests abort its requests instead). Audits it knows from the start, for
-permalinks: `scripts/mock-api-presets.json` (one done per fixture, one running, one failed per
-code, one missing, and checks: done with a failed page, running, from the menu, stopped by the
-site's limit, and unread).
+`PROBE_MOCK_BOT_CHECK=off` drops that, for a dev server without the site key. A GET of an unknown
+or non-UUID id is 404. The service being down is the mock not running (the e2e tests abort its
+requests instead). Audits it knows from the start, for permalinks: `scripts/mock-api-presets.json`
+(one done per fixture, one running, one failed per code, one missing, one answered 503
+`unavailable`, one answered 429 `rate-limited`, and checks: done with a failed page, running, from
+the menu, stopped by the site's limit, and unread).
 
 To try the flow by hand: `PROBE_MOCK_BOT_CHECK=off npm run mock-api` in one terminal, and
 `NEXT_PUBLIC_PROBE_API=http://127.0.0.1:3199 npm run dev` in another, then scan

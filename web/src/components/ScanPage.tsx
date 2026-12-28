@@ -16,7 +16,7 @@ import { SiteLink } from "./ui/SiteLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { EXAMPLE_PATH, permalinkHref, scanHref } from "@/lib/links";
-import { auditViewPage, failureCode, getAudit, progressStep, type Audit } from "@/lib/scan-api";
+import { auditViewPage, failureCode, getAudit, progressStep, type Audit, type NoAnswer } from "@/lib/scan-api";
 import { reportTitle, shownAddress } from "@/lib/overview";
 import { REPORT_KEPT_DAYS } from "@/lib/privacy";
 import { pollAudit } from "@/lib/scan-poll";
@@ -30,6 +30,8 @@ import {
   SCAN_STOPS,
   SCAN_UNAVAILABLE,
   SCAN_UNREACHABLE,
+  VIEW_LIMITED_HEADING,
+  viewLimitedText,
 } from "@/lib/words";
 import { ReportView } from "./ReportView";
 import { useViewState } from "./useAddress";
@@ -51,11 +53,8 @@ type State =
   | { kind: "progress"; audit: Audit }
   | { kind: "done"; audit: Audit; page: ViewPage }
   | { kind: "failed"; audit: Audit }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  | { kind: "unavailable" }
-  | { kind: "gave-up" }
-  | { kind: "unexpected"; status: number };
+  | NoAnswer
+  | { kind: "gave-up" };
 
 export function ScanPage({
   api,
@@ -259,6 +258,8 @@ function headingText(state: State, mode: Mode): string {
       return "The scanner can’t be reached";
     case "unavailable":
       return SCAN_UNAVAILABLE.heading;
+    case "rate-limited":
+      return VIEW_LIMITED_HEADING;
     case "gave-up":
       return "The scan is taking longer than it should";
     case "unexpected":
@@ -323,6 +324,13 @@ function Body({ state, api, id, onTryAgain }: { state: State; api: string; id: s
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
           {SCAN_UNAVAILABLE.text} <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+        </Unavailable>
+      );
+    case "rate-limited":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          {viewLimitedText(state.retryAfterSeconds, state.limit)}{" "}
+          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "gave-up":

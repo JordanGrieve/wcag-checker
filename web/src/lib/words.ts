@@ -615,6 +615,18 @@ export const SCAN_UNAVAILABLE = {
   text: "Scans and their reports can’t be shown right now because of a problem on WCAG Checker's side. Try again later. Meanwhile you can",
 } as const;
 
+/** A scan's or a check's page when the scanner won't send it for now, because too much has been asked for. */
+export const VIEW_LIMITED_HEADING = "Too many requests for now";
+
+/** Which limit that was and how long to wait, before the link to the example report. */
+export function viewLimitedText(seconds: number | null, limit: RateLimit): string {
+  const why =
+    limit === "busy"
+      ? "WCAG Checker has sent as many reports as it can for now."
+      : "Your address has asked WCAG Checker for too much in a short time.";
+  return `${why} Try again ${seconds === null ? "in a few minutes" : waitText(seconds)}. Meanwhile you can`;
+}
+
 // --- A check of several pages (components/ScanBox.tsx, components/CheckPage.tsx) ---
 
 /** The scan box's opt-in, unticked at first: the address given and up to four more. */
@@ -720,7 +732,7 @@ export const CHECK_PAGE_UNREADABLE = {
 export const SCAN_NOTICE = "An automated scan can't show a page is accessible. It shows what was measured.";
 
 /** How a check's page ended when it didn't end in an overview, as its heading says it. */
-export type CheckEnd = "not-found" | "unreachable" | "unavailable" | "gave-up" | "unexpected";
+export type CheckEnd = "not-found" | "unreachable" | "unavailable" | "rate-limited" | "gave-up" | "unexpected";
 
 /** The check's page's headings (components/CheckPage.tsx): while it runs, and each way it can end without an overview. */
 export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
@@ -729,6 +741,7 @@ export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
   "not-found": "No check with this id",
   unreachable: "The scanner can’t be reached",
   unavailable: SCAN_UNAVAILABLE.heading,
+  "rate-limited": VIEW_LIMITED_HEADING,
   "gave-up": "The check is taking longer than it should",
   unexpected: "The scanner’s answer couldn’t be read",
 };

@@ -24,6 +24,8 @@
 //   bot-check.test            403 bot-check-failed, as if Cloudflare refused the token
 //   unavailable.test          503 unavailable, as while the service's database is down (so does a GET
 //                             of the audit or check with the preset id "unavailable")
+// A GET of the audit or check with the preset id "rate-limited" answers 429, limit "address",
+// Retry-After: 2400, as once an address has been sent as much as one may have in an hour.
 // Each GET of an audit moves it one step on, so a test sees every stage however fast it polls.
 // Submitting the same address again within an hour answers 200 with the earlier audit
 // unless it failed, as the real service does. The service being down is the mock not running.
@@ -423,6 +425,11 @@ createServer(async (request, response) => {
     return response.end(FAKE_TURNSTILE);
   }
   if (request.method === "GET" && parts[0] === "v1" && parts[2] === presets.unavailable) return unavailable(response);
+  if (request.method === "GET" && parts[0] === "v1" && parts[2] === presets["rate-limited"]) {
+    const message =
+      "Your address has been sent as much as WCAG Checker sends one address in an hour. Try again in 40 minutes.";
+    return send(response, 429, { error: "rate-limited", message, limit: "address" }, { "Retry-After": "2400" });
+  }
   // /v1/audits
   if (parts.length === 2 && parts[0] === "v1" && parts[1] === "audits" && request.method === "POST") {
     return submit(request, response);

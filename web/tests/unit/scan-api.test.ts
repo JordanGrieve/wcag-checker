@@ -378,6 +378,20 @@ describe("getAudit", () => {
     ).toEqual({ kind: "unavailable" });
     expect(await getAudit(API, ID, answering(200, { id: ID }).fetchFn)).toEqual({ kind: "unexpected", status: 200 });
   });
+
+  it("is rate-limited on 429 (a report counts towards the hour's downloads), with which limit and the wait", async () => {
+    const refused = { error: "rate-limited", message: "Try again in 40 minutes.", limit: "address" };
+    expect(await getAudit(API, ID, answering(429, refused, { "Retry-After": "2400" }).fetchFn)).toEqual({
+      kind: "rate-limited",
+      limit: "address",
+      retryAfterSeconds: 2400,
+    });
+    expect(await getCheck(API, CHECK_ID, answering(429, { ...refused, limit: "busy" }).fetchFn)).toEqual({
+      kind: "rate-limited",
+      limit: "busy",
+      retryAfterSeconds: null,
+    });
+  });
 });
 
 describe("parseAudit", () => {

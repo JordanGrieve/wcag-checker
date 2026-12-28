@@ -92,12 +92,16 @@ export type CheckSource = (typeof CHECK_SOURCES)[number];
 /** One page of a check: the audit's progress without its report, which is at GET /v1/audits/{id}. */
 export type CheckAudit = Pick<Audit, "id" | "url" | "status" | "stage" | "failure">;
 
-export type CheckResult =
-  | { kind: "check"; check: Check }
+export type CheckResult = { kind: "check"; check: Check } | NoAnswer;
+
+/** What came back instead of the audit or check that was asked for. */
+export type NoAnswer =
   | { kind: "not-found" }
   | { kind: "unreachable" }
   /** The service is running but can't scan or show anything: its database is down (503). */
   | { kind: "unavailable" }
+  /** Too much has been asked for lately (429): by this address, or, when "busy", by everyone. */
+  | { kind: "rate-limited"; limit: RateLimit; retryAfterSeconds: number | null }
   | { kind: "unexpected"; status: number };
 
 /** The most pages one check may ask for, the address given included (the API refuses more with invalid-pages). */
@@ -128,13 +132,7 @@ export type SubmitResult =
   | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
-export type AuditResult =
-  | { kind: "audit"; audit: Audit }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  /** The service is running but can't scan or show anything: its database is down (503). */
-  | { kind: "unavailable" }
-  | { kind: "unexpected"; status: number };
+export type AuditResult = { kind: "audit"; audit: Audit } | NoAnswer;
 
 /**
  * What a person typed, as the address to send: trimmed, with https:// added when no scheme was
@@ -231,14 +229,7 @@ async function sendScan(
       message: typeof message === "string" && message.trim() !== "" ? message : null,
     };
   }
-  if (response.status === 429) {
-    const limit = field(answer, "limit");
-    return {
-      kind: "rate-limited",
-      limit: isOneOf(limit, RATE_LIMITS) ? limit : "address",
-      retryAfterSeconds: retryAfterSeconds(response.headers.get("Retry-After"), Date.now()),
-    };
-  }
+  if (response.status === 429) return rateLimited(response, answer);
   if (response.status === 403 && field(answer, "error") === "bot-check-failed") {
     const message = field(answer, "message");
     return { kind: "bot-check", message: typeof message === "string" && message.trim() !== "" ? message : null };
@@ -278,7 +269,7 @@ async function getJson(
   address: string,
   fetchFn: Fetch,
   signal: AbortSignal | undefined,
-): Promise<{ kind: "body"; body: unknown } | Exclude<AuditResult, { kind: "audit" }>> {
+): Promise<{ kind: "body"; body: unknown } | NoAnswer> {
   let response: Response;
   try {
     response = await fetchFn(address, { signal, headers: { Accept: "application/json" } });
@@ -288,8 +279,19 @@ async function getJson(
   if (response.status === 404) return { kind: "not-found" };
   const body = await jsonOrNull(response);
   if (isUnavailable(response.status, body)) return { kind: "unavailable" };
+  if (response.status === 429) return rateLimited(response, body);
   if (response.status !== 200) return { kind: "unexpected", status: response.status };
   return { kind: "body", body };
+}
+
+/** A 429, whatever was asked for: which limit, and how long until it lets this through. */
+function rateLimited(response: Response, answer: unknown) {
+  const limit = field(answer, "limit");
+  return {
+    kind: "rate-limited",
+    limit: isOneOf(limit, RATE_LIMITS) ? limit : "address",
+    retryAfterSeconds: retryAfterSeconds(response.headers.get("Retry-After"), Date.now()),
+  } as const;
 }
 
 /** The service's own 503, told from one its host sends for it (which has no such body). */

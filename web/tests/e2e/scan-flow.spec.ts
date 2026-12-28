@@ -26,6 +26,7 @@ const presets = JSON.parse(readFileSync(new URL("../../scripts/mock-api-presets.
   failed: Record<"blocked-address" | "load-failed" | "site-blocked" | "timeout" | "internal", string>;
   missing: string;
   unavailable: string;
+  "rate-limited": string;
   checks: Record<"done" | "running", { id: string }>;
 };
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -581,6 +582,37 @@ test.describe("scan flow", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(heading).toHaveText("Scanning a page");
     await expect(heading).toBeFocused();
+  });
+
+  test("a moment's trouble while a scan is watched doesn't end the wait: the report still opens", async ({ page }) => {
+    // The database waking up answers 503 for a second or two. The second and third asks get it.
+    let asks = 0;
+    await page.route(`${API}/v1/audits/*`, async (route) => {
+      asks += 1;
+      if (asks !== 2 && asks !== 3) return route.continue();
+      await route.fulfill({
+        status: 503,
+        headers: { "Access-Control-Allow-Origin": "http://127.0.0.1:3101" },
+        json: { error: "unavailable", message: "Try again later." },
+      });
+    });
+    await recordLiveRegion(page);
+    await scan(page, "https://example.com/a-moments-trouble");
+    await expect(page).toHaveURL(new RegExp(`/r/\\?id=${UUID}$`), { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fix groups fixture");
+    expect(asks).toBeGreaterThan(3);
+    expect((await liveSaid(page)).join(" ")).not.toContain("unavailable");
+  });
+
+  test("says when a report can be opened, once too much has been sent, on a scan's and a check's page", async ({
+    page,
+  }) => {
+    for (const path of ["/r/", "/scan/", "/check/"]) {
+      await page.goto(`${path}?id=${presets["rate-limited"]}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Too many requests for now");
+      await expect(page.locator(".unavailable")).toContainText("Try again in 40 minutes.");
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    }
   });
 
   test("after Try again fails as well, the heading saying so is a new one with focus, so it is read out", async ({

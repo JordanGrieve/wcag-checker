@@ -17,7 +17,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { checkTotals, fetchCheckPages, mergeFixes, type CheckPage as CheckPageResult, type SiteFix } from "@/lib/check";
 import { EXAMPLE_PATH, checkHref, permalinkHref } from "@/lib/links";
 import { frameLabel, overviewSentence, shownAddress } from "@/lib/overview";
-import { failureCode, getCheck, type Check, type CheckAudit } from "@/lib/scan-api";
+import { failureCode, getCheck, type Check, type CheckAudit, type NoAnswer } from "@/lib/scan-api";
 import { pollCheck } from "@/lib/scan-poll";
 import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
 import {
@@ -43,6 +43,7 @@ import {
   plural,
   pluralWord,
   stoppedByText,
+  viewLimitedText,
 } from "@/lib/words";
 import { FixSamples } from "./FixSamples";
 import { ScanBand, ScanCount } from "./ScanBand";
@@ -60,11 +61,8 @@ type State =
   /** Every page is finished: their reports are being fetched. */
   | { kind: "fetching"; check: Check }
   | { kind: "done"; check: Check; pages: CheckPageResult[] }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  | { kind: "unavailable" }
-  | { kind: "gave-up" }
-  | { kind: "unexpected"; status: number };
+  | NoAnswer
+  | { kind: "gave-up" };
 
 export function CheckPage({
   api,
@@ -301,6 +299,13 @@ function Body({ state, id, onTryAgain }: { state: State; id: string; onTryAgain:
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
           <LinkedSentence words={CHECK_SENTENCES.scannerUnavailable} href={EXAMPLE_PATH} />
+        </Unavailable>
+      );
+    case "rate-limited":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          {viewLimitedText(state.retryAfterSeconds, state.limit)}{" "}
+          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "gave-up":
