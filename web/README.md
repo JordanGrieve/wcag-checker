@@ -70,6 +70,10 @@ With it set (FRONTEND-PLAN §5, "The scan flow in the frontend"):
   to wait from `Retry-After`), the bot check refusing (403) or the scanner being down is
   shown under the box, as an alert and as the box's description; focus goes back to the box
   when the address is what needs changing.
+- **Scanned in the last hour:** the scanner answers with that scan, not a new one (200, with how old
+  it is and how long until a new one can start). One still going is watched. A finished one is said
+  under the box with a link to its report, or, from **Scan again** on that very report, that no new
+  scan was started and when one can be: nobody is shown an old report as if it were new.
 - **Progress:** `/scan/` polls `GET /v1/audits/{id}` (`lib/scan-poll.ts`): at once, then every
   second while the audit moves on, waiting 1.5 times longer after each answer that changes
   nothing (up to 5 seconds). Three network failures in a row (with 2 and 4 second waits) mean

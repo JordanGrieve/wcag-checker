@@ -442,7 +442,7 @@ function Failed({ audit, api }: { audit: Audit; api: string }) {
             </li>
           ))}
         </ol>
-        <ScanAgain api={api} url={audit.url}>
+        <ScanAgain api={api} audit={audit}>
           <ButtonLink href="/" variant="on-deep">
             Scan a different address
           </ButtonLink>
@@ -458,10 +458,13 @@ function Failed({ audit, api }: { audit: Audit; api: string }) {
   );
 }
 
-/** "Scan again": sends the same address again, saying next to the button if the scanner refuses. */
-function ScanAgain({ api, url, children }: { api: string; url: string; children?: React.ReactNode }) {
+/**
+ * "Scan again": sends the same address again, saying next to the button if the scanner refuses, or
+ * if this report is the newest it will give for now (one scan of an address an hour).
+ */
+function ScanAgain({ api, audit, children }: { api: string; audit: Audit; children?: React.ReactNode }) {
   const [botSlot, botCheck, botAsks] = useBotCheck();
-  const { start, problem, busy, answers } = useScanSubmit(api, botCheck);
+  const { start, problem, busy, answers } = useScanSubmit(api, botCheck, audit.id);
   return (
     <div className="scan-again">
       <p className="scan-actions">
@@ -470,7 +473,7 @@ function ScanAgain({ api, url, children }: { api: string; url: string; children?
           variant="primary"
           aria-disabled={busy ? true : undefined}
           aria-describedby={problem === null ? undefined : "scan-again-problem"}
-          onClick={() => void start(url)}
+          onClick={() => void start(audit.url)}
         >
           {busy ? "Starting the scan…" : "Scan again"}
         </Button>
@@ -511,7 +514,7 @@ function ScanReport({
       onViewChange={changeView}
       hrefFor={hrefFor}
       fragment={fragment}
-      actions={<ScanAgain api={api} url={audit.url} />}
+      actions={<ScanAgain api={api} audit={audit} />}
     />
   );
 }

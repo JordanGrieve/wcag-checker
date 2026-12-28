@@ -167,12 +167,48 @@ test.describe("scan flow", () => {
     expect(bannedWordsIn(await page.locator("body").innerText(), true)).toEqual([]);
   });
 
-  test("goes back to the earlier scan when the same address is submitted again", async ({ page }) => {
+  test("an address scanned in the last hour says so on the box, with a link to that scan", async ({ page }) => {
     await scan(page, "https://reveal.test/twice");
     await expect(page.getByRole("heading", { level: 1, name: "Reveal on scroll" })).toBeVisible();
     const first = idFrom(page);
     await scan(page, "https://reveal.test/twice");
+    const said = heroBox(page).getByRole("alert");
+    await expect(said).toHaveText(
+      /^This page was scanned less than a minute ago, and .* See that scan’s report, or scan it again in 60 minutes\.$/,
+    );
+    // Nothing is wrong with the address, so the box isn't marked and focus stays on the button.
+    await expect(heroBox(page).getByLabel("Address of the page to scan")).not.toHaveAttribute("aria-invalid");
+    await expect(heroBox(page).getByRole("button", { name: "Scan", exact: true })).toBeFocused();
+    await said.getByRole("link", { name: "See that scan’s report" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Reveal on scroll" })).toBeVisible();
+    expect(idFrom(page)).toBe(first);
+  });
+
+  test("Scan again on a report scanned in the last hour says no new scan started, and stays on it", async ({
+    page,
+  }) => {
+    await scan(page, "https://axe.test/fixed-it");
+    const again = page.getByRole("button", { name: "Scan again" });
+    await expect(again).toBeVisible();
+    const report = page.url();
+    await again.click();
+    const said = page.getByRole("alert").filter({ hasText: "No new scan was started." });
+    await expect(said).toContainText("this is that scan’s report");
+    await expect(said).toContainText("scan it again in 60 minutes.");
+    // It would only lead to the page the person is on.
+    await expect(said.getByRole("link")).toHaveCount(0);
+    await expect(again).toBeFocused();
+    expect(page.url()).toBe(report);
+    const [words] = await textColours(page, ".scan-problem p");
+    expect(contrast(words!.colour, words!.ground)).toBeGreaterThanOrEqual(7);
+  });
+
+  test("an address whose scan is still going is watched, not started again", async ({ page }) => {
+    await scan(page, "https://stuck.test/still-going");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    const first = idFrom(page);
+    await scan(page, "https://stuck.test/still-going");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
     expect(idFrom(page)).toBe(first);
   });
 

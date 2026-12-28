@@ -146,6 +146,27 @@ class ScanApiTest {
         assertThat(rows()).isEqualTo(2);
     }
 
+    /**
+     * An earlier audit says so, with its age and when a new one can start: a person who fixed
+     * their page and scanned it again was shown the old report as if it were new (December 2026).
+     */
+    @Test
+    void anEarlierAuditSaysHowOldItIsAndWhenANewOneCanStart() throws Exception {
+        String url = PageServer.url("/pages/titled.html");
+        JsonNode first = JSON.readTree(post("{\"url\": \"" + url + "\"}").body());
+        assertThat(first.has("cached")).isTrue();
+        assertThat(first.get("cached").isNull()).as("a new scan").isTrue();
+
+        db.sql("UPDATE audits SET created_at = now() - interval '12 minutes'").update();
+        JsonNode again = JSON.readTree(post("{\"url\": \"" + url + "\"}").body());
+
+        assertThat(again.get("id").asString()).isEqualTo(first.get("id").asString());
+        assertThat(again.at("/cached/ageSeconds").asLong()).isBetween(720L, 780L);
+        // The window is an hour (probe.api.cache-window): the two always add up to it.
+        assertThat(again.at("/cached/ageSeconds").asLong() + again.at("/cached/scanAgainSeconds").asLong())
+                .isEqualTo(3600);
+    }
+
     /** HANDOFF §9: the resolved address is checked; nothing is queued for a refused one. */
     @ParameterizedTest
     @ValueSource(strings = {"http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://10.0.0.5/",

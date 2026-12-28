@@ -338,19 +338,25 @@ async function submit(request, response) {
   // the earlier check of as many), unless it failed. It comes before the limits and the bot
   // check, as in the service: it starts nothing.
   const fresh = (createdAt) => Date.now() - Date.parse(createdAt) < CACHE_WINDOW_MS;
+  const cached = (createdAt) => {
+    const ageSeconds = Math.floor((Date.now() - Date.parse(createdAt)) / 1000);
+    return { ageSeconds, scanAgainSeconds: CACHE_WINDOW_MS / 1000 - ageSeconds };
+  };
   if (pages > 1) {
     for (const check of checks.values()) {
       const first = audits.get(check.ids[0]);
       if (check.url === checked.url && check.pages === pages && fresh(check.createdAt)) {
         if (current(first).status !== "failed") {
-          return send(response, 200, { id: first.id, status: current(first).status, check: check.id });
+          const { status } = current(first);
+          return send(response, 200, { id: first.id, status, check: check.id, cached: cached(check.createdAt) });
         }
       }
     }
   } else {
     for (const audit of audits.values()) {
       if (audit.url === checked.url && fresh(audit.createdAt) && current(audit).status !== "failed") {
-        return send(response, 200, { id: audit.id, status: current(audit).status, check: null });
+        const { status } = current(audit);
+        return send(response, 200, { id: audit.id, status, check: null, cached: cached(audit.createdAt) });
       }
     }
   }
@@ -379,9 +385,9 @@ async function submit(request, response) {
     if (!good || checked.host === "bot-check.test") return error(response, 403, "bot-check-failed", BOT_CHECK_FAILED);
   }
   const audit = addAudit(randomUUID(), checked.url, stepsFor(checked.host));
-  if (pages === 1) return send(response, 202, { id: audit.id, status: "queued", check: null });
+  if (pages === 1) return send(response, 202, { id: audit.id, status: "queued", check: null, cached: null });
   const check = addCheck(randomUUID(), checked.url, pages, [audit.id], checkPlan(checked.url, checked.host, pages));
-  send(response, 202, { id: audit.id, status: "queued", check: check.id });
+  send(response, 202, { id: audit.id, status: "queued", check: check.id, cached: null });
 }
 
 /** CORS as CorsConfig sets it up: the allowed origins only; anything else gets 403. */

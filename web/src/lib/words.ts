@@ -3,7 +3,7 @@
 // this folder for them.
 import { OPAQUE, colourName, parseHexColour } from "./colour";
 import { REPORT_KEPT_DAYS } from "./privacy";
-import type { Check, CheckAudit, FailureCode, RateLimit } from "./scan-api";
+import type { Check, CheckAudit, EarlierScan, FailureCode, RateLimit } from "./scan-api";
 import type { ScanClosed } from "./scan-status";
 import type { ReportTab } from "./url-state";
 import type { ContrastFinding, HumanReview, NotTested } from "./report";
@@ -507,13 +507,53 @@ const RATE_LIMITED: Record<RateLimit, string> = {
 /** The scan box's answer to a 429: which limit, and how long to wait from its Retry-After. */
 export function rateLimitedText(seconds: number | null, limit: RateLimit = "address"): string {
   // With no Retry-After, a daily limit lasts until tomorrow; the others a few minutes.
-  let wait = limit === "site" || limit === "daily" ? "tomorrow" : "in a few minutes";
-  if (seconds !== null) {
-    if (seconds <= 90) wait = `in ${plural(Math.max(1, seconds), "second", "seconds")}`;
-    else if (seconds <= 90 * 60) wait = `in ${plural(Math.ceil(seconds / 60), "minute", "minutes")}`;
-    else wait = `in ${plural(Math.ceil(seconds / 3600), "hour", "hours")}`;
+  const unknown = limit === "site" || limit === "daily" ? "tomorrow" : "in a few minutes";
+  return `${RATE_LIMITED[limit]} Try again ${seconds === null ? unknown : waitText(seconds)}.`;
+}
+
+/** A wait of this many seconds, rounded up: "in 30 seconds", "in 48 minutes", "in 2 hours". */
+function waitText(seconds: number): string {
+  if (seconds <= 90) return `in ${plural(Math.max(1, Math.ceil(seconds)), "second", "seconds")}`;
+  if (seconds <= 90 * 60) return `in ${plural(Math.ceil(seconds / 60), "minute", "minutes")}`;
+  return `in ${plural(Math.ceil(seconds / 3600), "hour", "hours")}`;
+}
+
+/**
+ * The answer to a scan of an address already scanned in the last hour (probe.api.cache-window): no
+ * new scan starts, so it says how old the one it has is and when a new one can start. `shown` is
+ * true where that scan's report is the page the person is on; otherwise `link` is the words of the
+ * link to it, between `before` and `after`.
+ */
+export function earlierScanText(
+  { ageSeconds, scanAgainSeconds }: EarlierScan,
+  what: "scan" | "check",
+  shown: boolean,
+): { before: string; link: string | null; after: string } {
+  const age =
+    ageSeconds === null
+      ? "in the last hour"
+      : ageSeconds < 60
+        ? "less than a minute ago"
+        : `${plural(Math.floor(ageSeconds / 60), "minute", "minutes")} ago`;
+  const wait = scanAgainSeconds === null ? "later" : waitText(scanAgainSeconds);
+  if (shown) {
+    return {
+      before: `No new scan was started. This page was scanned ${age}, and this is that scan’s report. WCAG Checker scans the same address at most once an hour, so scan it again ${wait}.`,
+      link: null,
+      after: "",
+    };
   }
-  return `${RATE_LIMITED[limit]} Try again ${wait}.`;
+  return what === "scan"
+    ? {
+        before: `This page was scanned ${age}, and WCAG Checker scans the same address at most once an hour.`,
+        link: "See that scan’s report",
+        after: `, or scan it again ${wait}.`,
+      }
+    : {
+        before: `This address was checked ${age}, and WCAG Checker checks the same address at most once an hour.`,
+        link: "See that check",
+        after: `, or check it again ${wait}.`,
+      };
 }
 
 /** The scan box's answer when the bot check (lib/turnstile.ts) refused a scan with no message. */

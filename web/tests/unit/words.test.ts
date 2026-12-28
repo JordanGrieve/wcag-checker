@@ -3,6 +3,7 @@ import {
   NOT_TESTED_REASONS,
   colourCode,
   colourWords,
+  earlierScanText,
   plural,
   pluralWord,
   truncate,
@@ -24,6 +25,42 @@ import {
 import { FAILURE_CODES, RATE_LIMITS } from "@/lib/scan-api";
 import { fixtureJson } from "../fixtures";
 import { bannedWordsIn } from "../wording";
+
+describe("an earlier scan's wording", () => {
+  const said = (text: ReturnType<typeof earlierScanText>) => `${text.before} ${text.link ?? ""}${text.after}`.trim();
+
+  it("says how old it is and when a new one can start, with a link unless its report is on the page", () => {
+    const earlier = { ageSeconds: 725, scanAgainSeconds: 2875 };
+    expect(said(earlierScanText(earlier, "scan", false))).toBe(
+      "This page was scanned 12 minutes ago, and WCAG Checker scans the same address at most once an hour. See that scan’s report, or scan it again in 48 minutes.",
+    );
+    expect(said(earlierScanText(earlier, "check", false))).toMatch(
+      /See that check, or check it again in 48 minutes\.$/,
+    );
+    const shown = earlierScanText(earlier, "scan", true);
+    expect(shown.link).toBeNull();
+    expect(shown.before).toMatch(/^No new scan was started\. .* scan it again in 48 minutes\.$/);
+  });
+
+  it("claims no time the scanner didn't give, and rounds none up", () => {
+    const unknown = { ageSeconds: null, scanAgainSeconds: null };
+    expect(said(earlierScanText(unknown, "scan", false))).toContain("scanned in the last hour");
+    expect(said(earlierScanText(unknown, "scan", false))).toMatch(/scan it again later\.$/);
+    expect(said(earlierScanText({ ageSeconds: 59, scanAgainSeconds: 3541 }, "scan", false))).toContain(
+      "less than a minute ago",
+    );
+    expect(said(earlierScanText({ ageSeconds: 119, scanAgainSeconds: 3481 }, "scan", false))).toContain("1 minute ago");
+  });
+
+  it("has no verdict words", () => {
+    for (const what of ["scan", "check"] as const) {
+      for (const shown of [true, false]) {
+        const text = said(earlierScanText({ ageSeconds: 725, scanAgainSeconds: 2875 }, what, shown));
+        expect(bannedWordsIn(text, true)).toEqual([]);
+      }
+    }
+  });
+});
 
 describe("the hosted scan's wording", () => {
   it("has a different plain sentence for every failure code, with no verdict words", () => {

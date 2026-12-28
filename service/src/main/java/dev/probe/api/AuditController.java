@@ -84,8 +84,10 @@ class AuditController {
     /**
      * Queues an audit (202), or answers with the audit of the same URL from the last hour
      * (200), so a refresh, a second click or the same page asked for again never starts
-     * another browser. {@code required = false} lets a missing body reach the check below and
-     * get the contract's invalid-url answer instead of Spring's own error.
+     * another browser. That answer says how old the audit is and when a new one can start
+     * ({@link AuditJobs.Cached}), so nobody takes an old report for a new one.
+     * {@code required = false} lets a missing body reach the check below and get the contract's
+     * invalid-url answer instead of Spring's own error.
      *
      * <p>The steps are ordered by cost, cheapest first, and each is paid for before the next:
      * <ol>
@@ -129,7 +131,7 @@ class AuditController {
         refuseIf(rateLimiter.forTheMonth(), MONTH_USED_UP);
         // A check's other pages are counted against the site's and everyone's limits when its
         // first page's worker queues them (jobs.Checks), as each is known only then.
-        AuditJobs.Submitted queued = pages == 1 ? new AuditJobs.Submitted(jobs.insert(url.toString()), "queued", null)
+        AuditJobs.Submitted queued = pages == 1 ? new AuditJobs.Submitted(jobs.insert(url.toString()), "queued", null, null)
                 : checks.insert(url.toString(), pages);
         launcher.launch();
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(queued);

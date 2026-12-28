@@ -116,11 +116,42 @@ describe("submitScan", () => {
         check: null,
       },
     );
-    expect(await submitScan(API, "https://example.com/", answering(200, { id: ID, status: "done" }).fetchFn)).toEqual({
-      kind: "started",
+    // Still going, it is watched as if this had started it.
+    for (const status of ["queued", "running"]) {
+      expect(await submitScan(API, "https://example.com/", answering(200, { id: ID, status }).fetchFn)).toEqual({
+        kind: "started",
+        id: ID,
+        check: null,
+      });
+    }
+  });
+
+  it("is an earlier scan when a finished one answers, with its age and the wait for a new one", async () => {
+    const cached = { ageSeconds: 720, scanAgainSeconds: 2880 };
+    const one = answering(200, { id: ID, status: "done", check: null, cached });
+    expect(await submitScan(API, "https://example.com/", one.fetchFn)).toEqual({
+      kind: "earlier",
       id: ID,
       check: null,
+      earlier: cached,
     });
+    const several = answering(200, { id: ID, status: "done", check: CHECK_ID, cached });
+    expect(await submitScan(API, "https://example.com/", several.fetchFn, null, 5)).toEqual({
+      kind: "earlier",
+      id: ID,
+      check: CHECK_ID,
+      earlier: cached,
+    });
+    // A service from before the field, or one that sends nonsense, is still told apart from a new scan.
+    for (const unreadable of [undefined, null, { ageSeconds: "720", scanAgainSeconds: -1 }]) {
+      const answer = answering(200, { id: ID, status: "done", cached: unreadable });
+      expect(await submitScan(API, "https://example.com/", answer.fetchFn)).toEqual({
+        kind: "earlier",
+        id: ID,
+        check: null,
+        earlier: { ageSeconds: null, scanAgainSeconds: null },
+      });
+    }
   });
 
   it("sends no pages for one page, and asks for a check of several when given more", async () => {

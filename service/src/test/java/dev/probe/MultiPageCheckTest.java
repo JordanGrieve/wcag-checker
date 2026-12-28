@@ -289,6 +289,21 @@ class MultiPageCheckTest {
         assertThat(get("/v1/checks/" + old.check()).get("status").asString()).isEqualTo("done");
     }
 
+    /** As a single audit does (ScanApiTest): the check's own age, not its last page's. */
+    @Test
+    void anEarlierCheckSaysHowOldItIs() throws Exception {
+        String body = "{\"url\": \"" + PageServer.url("/pages/titled.html?aged") + "\", \"pages\": 2}";
+        JsonNode first = JSON.readTree(post(body).body());
+        assertThat(first.get("cached").isNull()).as("a new check").isTrue();
+        db.sql("UPDATE checks SET created_at = now() - interval '30 minutes' WHERE id = :id")
+                .param("id", UUID.fromString(first.get("check").asString())).update();
+
+        JsonNode again = JSON.readTree(post(body).body());
+
+        assertThat(again.get("check").asString()).isEqualTo(first.get("check").asString());
+        assertThat(again.at("/cached/ageSeconds").asLong()).isBetween(1800L, 1860L);
+    }
+
     @Test
     void aCheckWhoseFirstPageFailsIsDoneWithNoOtherPages() throws Exception {
         // A file to save, not a page to show: the page can't load.

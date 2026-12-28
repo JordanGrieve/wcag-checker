@@ -102,9 +102,21 @@ export type CheckResult =
 /** The most pages one check may ask for, the address given included (the API refuses more with invalid-pages). */
 export const MAX_CHECK_PAGES = 5;
 
+/**
+ * The same address was scanned (or checked) in the last hour, so the answer is that scan, not a
+ * new one: how old it is, and how long until the address starts a new one. Null when the service
+ * doesn't say (one from before the field).
+ */
+export interface EarlierScan {
+  ageSeconds: number | null;
+  scanAgainSeconds: number | null;
+}
+
 export type SubmitResult =
   /** `check` is the check's id when several pages were asked for and the service started one. */
   | { kind: "started"; id: string; check: string | null }
+  /** Nothing was started: a finished scan of the same address (`check`, when it is a check's). */
+  | { kind: "earlier"; id: string; check: string | null; earlier: EarlierScan }
   | { kind: "refused"; code: "invalid-url" | "blocked-address"; message: string | null }
   /** The service refused the number of pages asked for (400 invalid-pages). */
   | { kind: "invalid-pages"; message: string | null }
@@ -160,13 +172,27 @@ export async function submitScan(
     return { kind: "unreachable" };
   }
   const answer = await jsonOrNull(response);
-  // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour.
+  // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour. One
+  // still going is as good as started: the person watches it. A finished one is a report from
+  // before, and is told apart so nobody takes it for a new one.
   if (response.status === 202 || response.status === 200) {
     const id = field(answer, "id");
-    const check = field(answer, "check");
-    return typeof id === "string" && id !== ""
-      ? { kind: "started", id, check: typeof check === "string" && check !== "" ? check : null }
-      : { kind: "unexpected", status: response.status };
+    if (typeof id !== "string" || id === "") return { kind: "unexpected", status: response.status };
+    const named = field(answer, "check");
+    const check = typeof named === "string" && named !== "" ? named : null;
+    if (response.status === 200 && field(answer, "status") === "done") {
+      const cached = field(answer, "cached");
+      return {
+        kind: "earlier",
+        id,
+        check,
+        earlier: {
+          ageSeconds: secondsOrNull(field(cached, "ageSeconds")),
+          scanAgainSeconds: secondsOrNull(field(cached, "scanAgainSeconds")),
+        },
+      };
+    }
+    return { kind: "started", id, check };
   }
   if (response.status === 400) {
     const message = field(answer, "message");
@@ -390,6 +416,10 @@ export function retryAfterSeconds(header: string | null, now: number): number | 
   const date = Date.parse(trimmed);
   if (Number.isNaN(date)) return null;
   return Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+function secondsOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 async function jsonOrNull(response: Response): Promise<unknown> {

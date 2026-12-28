@@ -64,7 +64,7 @@ public class Checks {
                     .param("check", check)
                     .update();
         });
-        return new AuditJobs.Submitted(first, "queued", check);
+        return new AuditJobs.Submitted(first, "queued", check, null);
     }
 
     /**
@@ -73,7 +73,7 @@ public class Checks {
      */
     public Optional<AuditJobs.Submitted> recent(String url, int pages) {
         return db.sql("""
-                SELECT a.id, a.status, c.id AS check_id FROM checks c
+                SELECT a.id, a.status, c.id AS check_id, extract(epoch FROM now() - c.created_at) AS age FROM checks c
                 JOIN audits a ON a.check_id = c.id AND a.check_position = 0
                 WHERE c.url = :url
                   AND c.pages = :pages
@@ -86,7 +86,8 @@ public class Checks {
                 .param("pages", pages)
                 .param("windowMillis", cacheWindow.toMillis())
                 .query((rs, row) -> new AuditJobs.Submitted(rs.getObject("id", UUID.class), rs.getString("status"),
-                        rs.getObject("check_id", UUID.class)))
+                        rs.getObject("check_id", UUID.class),
+                        AuditJobs.Cached.of(rs.getDouble("age"), cacheWindow)))
                 .optional();
     }
 
