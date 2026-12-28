@@ -30,7 +30,7 @@ cd "$ROOT" || exit 2
 
 describe() {
   case "$1" in
-    repo) echo "ENGINEERING.md's paths and commands exist, agent files point at it, the PR template's checklist matches, content/ and schema/ JSON parses, workflows pinned, with no key written twice and the triggers and job names branch protection needs, shell scripts parse and pass shellcheck, actionlint on the workflows" ;;
+    repo) echo "ENGINEERING.md's paths and commands exist, agent files point at it, the PR template's checklist matches, content/ and schema/ JSON parses, workflows pinned, with no key written twice and the triggers and job names branch protection needs, the URL guard's and the egress proxy's refused addresses match, shell scripts parse and pass shellcheck, actionlint on the workflows" ;;
     deploy) echo "the cost stop's tests and ruff, every deploy script parses, none calls the health check that wakes the database, every JSON file under deploy/ parses" ;;
     web) echo "web/: npm run check (Prettier, ESLint + jsx-a11y, Stylelint tokens, suppressions, typecheck, Vitest with coverage floors); probes/: ESLint and Prettier" ;;
     web-build) echo "web/: npm audit of shipped deps, both static builds, Playwright browser tests (as web.yml)" ;;

@@ -21,6 +21,8 @@
 //    `permissions` declared and nothing granted `write`, no `pull_request_target`, no key written
 //    twice in one mapping (GitHub refuses the whole file), and the triggers and job names branch
 //    protection relies on (REQUIRED below).
+// 5. The scanner's two address checks agree (ENGINEERING.md §8): the egress proxy denies every
+//    range the URL guard knows.
 //
 // Node's standard library and git only, so it runs before `npm ci` and in a job with nothing
 // installed. Prints every problem as `file: message` and exits 1 if there is any.
@@ -259,13 +261,30 @@ for (const [file, want] of Object.entries(REQUIRED)) {
   }
 }
 
+// ── 5. The URL guard and the egress proxy agree ───────────────────────────────────────────────
+// The proxy may deny more: the guard lets an IPv4 address wrapped in an IPv6 one through when the
+// IPv4 address is public, and the proxy refuses the whole range.
+const GUARD = "service/src/main/java/dev/probe/guard/UrlGuard.java";
+const PROXY = "deploy/container/egress-proxy.flags";
+if (!KNOWN.has(GUARD) || !KNOWN.has(PROXY)) {
+  problem(KNOWN.has(GUARD) ? PROXY : GUARD, "missing, so the two lists of refused addresses can't be compared");
+} else {
+  const guarded = [...read(GUARD).matchAll(/Range\.of\("([^"]+)"/g)].map((m) => m[1]);
+  const denied = new Set([...read(PROXY).matchAll(/^--deny-range=(\S+)$/gm)].map((m) => m[1]));
+  // The canary: a pattern that matched nothing would find nothing missing.
+  if (guarded.length < 20) problem(GUARD, `only ${guarded.length} ranges found; is the list still written as Range.of("…")?`);
+  for (const range of guarded) {
+    if (!denied.has(range)) problem(PROXY, `doesn't deny ${range}, which UrlGuard refuses or looks inside`);
+  }
+}
+
 // ── Report ────────────────────────────────────────────────────────────────────────────────────
 if (problems.length) {
   console.error(`check-repo: ${problems.length} problem(s)`);
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }
-console.log("check-repo: ENGINEERING.md, the agent files, the PR template and the workflows agree.");
+console.log("check-repo: ENGINEERING.md, the agent files, the PR template, the workflows and the refused addresses agree.");
 
 // ── Helpers ───────────────────────────────────────────────────────────────────────────────────
 function between(text, name) {

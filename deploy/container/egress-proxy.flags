@@ -6,7 +6,7 @@
 # carrier-grade NAT (100.64.0.0/10) and every IPv6 address with an IPv4 address inside it
 # (IPv4-mapped, NAT64, 6to4, Teredo). It also refuses its own machine's addresses.
 # The ranges below add the rest of the ranges dev.probe.guard.UrlGuard refuses, so the proxy
-# and the in-process checks agree. Keep the two lists in step.
+# and the in-process checks agree. Keep the two lists in step; ./check.sh repo compares them.
 #
 # Smokescreen resolves the name itself, checks every address it got, and connects to the
 # address it checked, so a name cannot answer one address for a check and another for the
@@ -35,6 +35,7 @@
 --deny-range=240.0.0.0/4
 --deny-range=255.255.255.255/32
 --deny-range=::/96
+--deny-range=::ffff:0:0:0/96
 --deny-range=64:ff9b::/96
 --deny-range=64:ff9b:1::/48
 --deny-range=100::/64

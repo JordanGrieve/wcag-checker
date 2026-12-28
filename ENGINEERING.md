@@ -378,8 +378,8 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
   (`-H @-`); `./check.sh deploy` refuses `Bearer $…` in a deploy script. Never print one.
 - **Every URL the scanner touches goes through `UrlGuard`**: the submitted URL, each browser
   request and redirect hop, and each connection; the egress proxy (Smokescreen,
-  `deploy/container/egress-proxy.flags`) repeats the deny ranges. Keep the two in step. Never
-  weaken either to make a test pass.
+  `deploy/container/egress-proxy.flags`) repeats the deny ranges. Keep the two in step
+  (`./check.sh repo` compares them). Never weaken either to make a test pass.
 - **Validate at the boundary.** The API checks size (`RequestShield`), the bot check
   (`BotCheck`, failing closed), the limits (`RateLimiter`, per address, site, network and day)
   and CORS before anything is queued. New input gets the same.
