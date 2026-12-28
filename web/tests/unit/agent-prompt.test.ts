@@ -4,7 +4,7 @@ import { countsFor } from "@/lib/derive";
 import { entriesFor } from "@/lib/findings";
 import { escapeInline, findingTitle, urlText } from "@/lib/markdown";
 import type { Report } from "@/lib/report";
-import { FIXTURE_NAMES, fixtureJson } from "../fixtures";
+import { FIXTURE_NAMES, fixtureJson, withoutInkProperty } from "../fixtures";
 import { bannedWordsIn } from "../wording";
 
 /** The lines of one "## " section of the prompt, up to the next "## " heading or the rule. */
@@ -95,22 +95,22 @@ describe("agentPrompt", () => {
     const group = report.fixGroups.find((g) => g.id === "contrast-9397ab-aaa")!;
     const [first] = group.findings.map((index) => report.failed[index]!);
     // One item's text colour comes from -webkit-text-fill-color, where `color` changes nothing.
-    first!.fixes = first!.fixes.map((fix) => ({
-      ...fix,
-      property: "-webkit-text-fill-color",
-      css: `-webkit-text-fill-color: ${fix.colour};`,
-    }));
+    // It has no fix of its own, so only the finding itself says so.
+    first!.inkProperty = "-webkit-text-fill-color";
+    first!.fixes = [];
     const prompt = agentPrompt(report);
     expect(prompt.match(/^- AAA: `-webkit-text-fill-color: #abb0c4;`, the colour it shares/gm)).toHaveLength(1);
     expect(prompt.match(/^- AAA: `color: #abb0c4;`, the colour it shares/gm)).toHaveLength(group.count - 1);
   });
 
-  it("says it can't tell the property for an item with no fix of its own", () => {
-    const report = fixtureJson("audit");
+  it("says it can't tell the property when an older report has an item with no fix of its own", () => {
+    const unsure = "If the page sets `-webkit-text-fill-color` on this text";
+    expect(agentPrompt(fixtureJson("audit"))).not.toContain(unsure);
+    const report = withoutInkProperty(fixtureJson("audit"));
     const group = report.fixGroups.find((g) => g.id === "contrast-777777-aa")!;
     const without = group.findings.filter((index) => report.failed[index]!.fixes.length === 0);
     expect(without).toHaveLength(1);
-    expect(agentPrompt(report).match(/If the page sets `-webkit-text-fill-color` on this text/g)).toHaveLength(1);
+    expect(agentPrompt(report).split(unsure)).toHaveLength(2);
   });
 
   it("lists no shared colours when each fix is for one failure", () => {

@@ -91,10 +91,10 @@ test("says how many stops a filter leaves, in the report's live region", async (
   await page.goto("/example/keyboard/?tab=keyboard");
   const found = page.getByRole("button", { name: /with something found$/ });
   await found.click();
-  await expect(page.locator(".report > [role='status']")).toHaveText(/^Showing \d+ of 19 stops\.$/);
+  await expect(page.locator(".report > [role='status']")).toHaveText(/^Showing \d+ of 20 stops\.$/);
   const left = Number(/^[0-9]+/.exec(await found.innerText())![0]);
   expect(left).toBeGreaterThan(0);
   await expect(page.locator(".evidence-item:visible")).toHaveCount(left);
-  await page.getByRole("button", { name: "All 19 stops" }).click();
-  await expect(page.locator(".report > [role='status']")).toHaveText("Showing all 19 stops.");
+  await page.getByRole("button", { name: "All 20 stops" }).click();
+  await expect(page.locator(".report > [role='status']")).toHaveText("Showing all 20 stops.");
 });

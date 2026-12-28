@@ -9,10 +9,10 @@
     "requestedUrl" : "file:///probe/test-pages/pages/reveal.html",
     "finalUrl" : "file:///probe/test-pages/pages/reveal.html",
     "title" : "Reveal on scroll",
-    "scannedAt" : "2026-11-28T14:12:38.252504400Z"
+    "scannedAt" : "2026-12-26T18:20:43.575421500Z"
   },
   "conditions" : {
-    "browser" : "Chromium 156.0.8078.4",
+    "browser" : "Chromium 161.0.8219.4",
     "viewportWidth" : 1280,
     "viewportHeight" : 720,
     "colorScheme" : "light",
@@ -42,6 +42,7 @@
     "fontWeight" : 400,
     "largeText" : false,
     "ink" : "#777777",
+    "inkProperty" : "color",
     "ground" : "#ffffff",
     "ratio" : 4.478089453577214,
     "requiredAa" : 4.5,

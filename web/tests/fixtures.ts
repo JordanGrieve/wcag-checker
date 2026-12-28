@@ -32,3 +32,11 @@ export function fixtureText(name: FixtureName): string {
 export function fixtureJson(name: FixtureName): Report {
   return JSON.parse(fixtureText(name)) as Report;
 }
+
+/** The report as it was before December 2026, when a contrast finding didn't say its own inkProperty. */
+export function withoutInkProperty(report: Report): Report {
+  for (const finding of [...report.failed, ...report.exempt]) {
+    delete (finding as { inkProperty?: string }).inkProperty;
+  }
+  return report;
+}

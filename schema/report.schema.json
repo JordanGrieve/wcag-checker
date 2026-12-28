@@ -371,6 +371,7 @@
         "fontWeight",
         "largeText",
         "ink",
+        "inkProperty",
         "ground",
         "ratio",
         "requiredAa",
@@ -422,6 +423,10 @@
           "description": "The text colour as painted: #rrggbb, or #rrggbbaa when translucent (every opacity folded into the alpha).",
           "type": "string",
           "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+        },
+        "inkProperty": {
+          "description": "The CSS property that sets the text colour: color, or -webkit-text-fill-color when that overrides it. Given for every finding, with or without a fix of its own.",
+          "enum": ["color", "-webkit-text-fill-color"]
         },
         "ground": {
           "description": "The worst ground pixel behind the text.",
@@ -692,7 +697,13 @@
       "description": "The page structure check: the headings and landmarks the page gives assistive technology, read from Chromium's accessibility tree, and what a person should look at in them. Every finding needs a human: WCAG doesn't require a particular structure.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["rulesRun", "headings", "landmarks", "outsideLimited", "needsHuman"],
+      "required": [
+        "rulesRun",
+        "headings",
+        "landmarks",
+        "outsideLimited",
+        "needsHuman"
+      ],
       "properties": {
         "rulesRun": {
           "description": "The structure rules that ran, in a fixed order.",
@@ -802,7 +813,16 @@
       "properties": {
         "role": {
           "description": "Its ARIA role.",
-          "enum": ["banner", "navigation", "main", "complementary", "contentinfo", "search", "form", "region"]
+          "enum": [
+            "banner",
+            "navigation",
+            "main",
+            "complementary",
+            "contentinfo",
+            "search",
+            "form",
+            "region"
+          ]
         },
         "name": {
           "description": "Its accessible name, or empty.",
@@ -834,7 +854,16 @@
       "description": "The reflow check (WCAG 1.4.10): the page laid out again 320 CSS pixels wide, the width of a 1280 pixel window zoomed to 400%, and what then passes the window's right edge. Failed: ordinary content that makes the page scroll sideways or is cut off at the edge. Needs a human: content WCAG allows to need two dimensions (a table, code, a map, a video, a drawing), or a page that scrolls sideways for no element the check could find. Content that scrolls inside its own box is not counted.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["rulesRun", "width", "pageWidth", "cutOff", "limited", "failed", "needsHuman", "evidence"],
+      "required": [
+        "rulesRun",
+        "width",
+        "pageWidth",
+        "cutOff",
+        "limited",
+        "failed",
+        "needsHuman",
+        "evidence"
+      ],
       "properties": {
         "rulesRun": {
           "description": "The reflow rules that ran: reflow.",
@@ -931,7 +960,13 @@
       "properties": {
         "ended": {
           "description": "end-of-page: Tab went past the last stop, so every stop was reached. no-stops: Tab reached nothing. stop-limit and time-limit: the walk was stopped there and the rest of the page was not walked. trapped: focus was trapped (see the keyboard-trap finding).",
-          "enum": ["end-of-page", "no-stops", "stop-limit", "time-limit", "trapped"]
+          "enum": [
+            "end-of-page",
+            "no-stops",
+            "stop-limit",
+            "time-limit",
+            "trapped"
+          ]
         },
         "stopLimit": {
           "description": "The most stops one walk checks.",
@@ -1382,7 +1417,16 @@
       "description": "One success criterion and how far automated checks reached it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["criterion", "name", "level", "status", "note", "rules", "failed", "needsHuman"],
+      "required": [
+        "criterion",
+        "name",
+        "level",
+        "status",
+        "note",
+        "rules",
+        "failed",
+        "needsHuman"
+      ],
       "properties": {
         "criterion": {
           "description": "The criterion's number.",
@@ -1431,7 +1475,15 @@
       "properties": {
         "probe": {
           "description": "contrast, keyboard or voice (Probe's own) or axe (axe-core).",
-          "enum": ["contrast", "axe", "keyboard", "voice", "reflow", "structure", "alt"]
+          "enum": [
+            "contrast",
+            "axe",
+            "keyboard",
+            "voice",
+            "reflow",
+            "structure",
+            "alt"
+          ]
         },
         "rule": {
           "description": "The rule's id, as in about.rule.",

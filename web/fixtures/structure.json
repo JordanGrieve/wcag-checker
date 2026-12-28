@@ -9,10 +9,10 @@
     "requestedUrl" : "file:///probe/test-pages/probes/selftest/structure.html",
     "finalUrl" : "file:///probe/test-pages/probes/selftest/structure.html",
     "title" : "Structure fixture",
-    "scannedAt" : "2026-11-28T14:12:55.330541200Z"
+    "scannedAt" : "2026-12-26T18:21:02.009031800Z"
   },
   "conditions" : {
-    "browser" : "Chromium 156.0.8078.4",
+    "browser" : "Chromium 161.0.8219.4",
     "viewportWidth" : 1280,
     "viewportHeight" : 720,
     "colorScheme" : "light",

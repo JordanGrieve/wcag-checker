@@ -9,10 +9,10 @@
     "requestedUrl" : "file:///probe/test-pages/probes/selftest/alt.html",
     "finalUrl" : "file:///probe/test-pages/probes/selftest/alt.html",
     "title" : "Alt text fixture",
-    "scannedAt" : "2026-11-28T14:12:58.495051700Z"
+    "scannedAt" : "2026-12-26T18:21:05.462615800Z"
   },
   "conditions" : {
-    "browser" : "Chromium 156.0.8078.4",
+    "browser" : "Chromium 161.0.8219.4",
     "viewportWidth" : 1280,
     "viewportHeight" : 720,
     "colorScheme" : "light",
