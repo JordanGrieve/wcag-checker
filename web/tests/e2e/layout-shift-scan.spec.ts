@@ -1,7 +1,8 @@
 // No layout shift (CLS 0) on the hosted scan's pages, on the build with the scanner switched on
 // against the mock API (playwright.config.ts, project scan-flow): the landing page with the scan
-// box and Cloudflare's bot check, a scan in progress, a scan that finishes into its report, a
-// permalink, a failed scan, and a check of several pages running and finished. On a desktop, a tablet and a phone, at full speed and on slow 4G.
+// box, a scan in progress, a scan that finishes into its report, a permalink, a failed scan, and a
+// check of several pages running and finished. On a desktop, a tablet and a phone, at full speed and
+// on slow 4G. That Cloudflare's box can't move a page being read: scan-flow.spec.ts.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { DEVICES, runs, shiftsOn } from "../layout-shift";

@@ -573,7 +573,7 @@ export function refusedText(code: "invalid-url" | "blocked-address"): string {
 
 /**
  * The footer's privacy line (components/SiteFooter.tsx): what the site sends where. With the bot
- * check on (lib/turnstile.ts), the scan buttons load Cloudflare's script, so "no third-party
+ * check on (lib/turnstile.ts), starting a scan loads Cloudflare's script, so "no third-party
  * requests" would no longer be true there.
  */
 export function privacyText(scanOn: boolean, botCheckOn: boolean): string {
@@ -581,7 +581,7 @@ export function privacyText(scanOn: boolean, botCheckOn: boolean): string {
   if (!scanOn) return `No analytics or third-party requests, and ${stays}`;
   const scan = "A hosted scan sends WCAG Checker's scanner only the address you type.";
   if (!botCheckOn) return `No analytics or third-party requests, and ${stays} ${scan}`;
-  return `No analytics, and ${stays} ${scan} Where you can start a scan, Cloudflare Turnstile checks that a person is scanning.`;
+  return `No analytics, and ${stays} ${scan} When you start a scan, Cloudflare Turnstile checks that a person is scanning.`;
 }
 
 /**

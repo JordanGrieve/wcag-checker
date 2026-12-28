@@ -55,11 +55,13 @@ page" links go, and `/scan/`, `/r/` and `/check/` say so at once instead of aski
 isn't there. Unset it and redeploy to open again.
 
 The bot check (`lib/turnstile.ts`, `components/useBotCheck.tsx`): with
-`NEXT_PUBLIC_TURNSTILE_SITE_KEY` set (Cloudflare Turnstile's site key, public by design), both
-scan buttons load Cloudflare's script and run its widget, "interaction-only": most people see
-nothing; when Cloudflare is unsure it shows one checkbox under the button. Each scan sends a
-token, used once; the widget fetches a fresh one after every answer. Unset: no widget and no
-token, which matches an API with its check off. `NEXT_PUBLIC_TURNSTILE_SCRIPT` replaces
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` set (Cloudflare Turnstile's site key, public by design),
+starting a scan loads Cloudflare's script and runs its widget, "interaction-only": most people see
+nothing; when Cloudflare is unsure it shows one checkbox under the button, and the scan waits
+however long that takes. Nothing is loaded until the scan box is typed in or ticked, or Scan again
+is pressed, so a page only read asks nothing of Cloudflare and never moves for its box. Each scan
+sends a token, used once; the widget fetches a fresh one after every answer. Unset: no widget and
+no token, which matches an API with its check off. `NEXT_PUBLIC_TURNSTILE_SCRIPT` replaces
 Cloudflare's script, for the tests only.
 
 With it set (FRONTEND-PLAN §5, "The scan flow in the frontend"):
@@ -173,10 +175,10 @@ The site is built with `output: 'export'`: plain files, no server code, no API r
 analytics, no external fonts and no third-party requests. The prompt for an agent is made in the
 visitor's browser from the report on show, and downloaded or copied from there. The footer says so.
 
-The one exception is the hosted scan's bot check: with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set, the
-scan buttons (the landing page, and Scan again) load Cloudflare Turnstile's script from
-Cloudflare. The footer then says so instead of promising no third-party requests
-(`privacyText` in `lib/words.ts`). The site's other pages load nothing from elsewhere.
+The one exception is the hosted scan's bot check: with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set,
+starting a scan (typing in the scan box, or pressing Scan again) loads Cloudflare Turnstile's
+script from Cloudflare. The footer then says so instead of promising no third-party requests
+(`privacyText` in `lib/words.ts`). Reading the site loads nothing from elsewhere.
 
 ## Accessibility statement
 

@@ -7,7 +7,8 @@
 // address, too many scans or the scanner being down is said next to the box: the message is
 // the box's description (aria-describedby) and an alert, and focus goes back to the box when
 // the address is what needs changing. Each scan carries a token from Cloudflare's bot check
-// (useBotCheck.tsx), whose widget sits under the box and shows only when it needs a box ticked.
+// (useBotCheck.tsx), whose widget sits under the box and shows only when it needs a box ticked. It
+// loads once the box is typed in or ticked, not on every visit.
 import { SiteLink } from "./ui/SiteLink";
 import { useRef, useState } from "react";
 import { EXAMPLE_PATH } from "@/lib/links";
@@ -87,7 +88,7 @@ function LiveScanBox({ api, id, name }: { api: string; id: string; name: string 
   return (
     // noValidate: the browser's own bubble for type="url" vanishes and can't be styled; the
     // scanner checks the address and the answer stays on the page.
-    <form className="scan-box" aria-label={name} noValidate onSubmit={submit}>
+    <form className="scan-box" aria-label={name} noValidate onChange={botCheck.wake} onSubmit={submit}>
       <label htmlFor={`${id}-url`} className="scan-label">
         Address of the page to scan
       </label>

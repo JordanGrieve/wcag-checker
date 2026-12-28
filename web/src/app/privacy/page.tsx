@@ -100,7 +100,7 @@ const PROCESSORS: RuledRow[] = [
   {
     title: "Cloudflare Turnstile",
     detail:
-      "Checks that a person, not a script, is starting a scan. It sees your IP address and some details of your browser.",
+      "Checks that a person, not a script, is starting a scan. It loads only when you start one, and sees your IP address and some details of your browser.",
     link: {
       href: "https://www.cloudflare.com/turnstile-privacy-policy/",
       words: "Cloudflare’s privacy notice for Turnstile",
