@@ -7,6 +7,7 @@ import { FAILURE_CODES } from "../../src/lib/scan-api";
 import { SCAN_FAILURES, SCAN_STEP_NOTES, SCAN_FAILURE_OPTIONS, SCAN_STOPS } from "../../src/lib/words";
 import { contrast } from "../contrast";
 import { textColours } from "../ground";
+import { groundOf, inkIn } from "../pixels";
 import { bannedWordsIn } from "../wording";
 
 const API = "http://127.0.0.1:3199";
@@ -666,3 +667,57 @@ test.describe("scan flow", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 });
+
+// Forced colours paint a transparent border like any other, so a mark hidden by making its border
+// transparent shows: until December 2026 the unticked box had its tick, and nobody using Windows
+// high contrast could tell whether they had asked for more pages. In a light and a dark theme, as
+// in states.spec.ts, and in the site's own colours.
+for (const [look, colorScheme, forcedColors] of [
+  ["the site's own colours", "light", "none"],
+  ["forced colours, light theme", "light", "active"],
+  ["forced colours, dark theme", "dark", "active"],
+] as const) {
+  test.describe(`the scan box's marks, in ${look}`, () => {
+    test.use({ colorScheme });
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ forcedColors });
+      await page.goto("/");
+    });
+
+    test("the tick is there only while the box is ticked", async ({ page }) => {
+      const checkbox = heroBox(page).getByRole("checkbox");
+      await checkbox.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      const box = (await checkbox.boundingBox())!;
+      // The middle of the drawn box, inside its edge.
+      const middle = { x: box.x + box.width / 2 - 7, y: box.y + box.height / 2 - 7, width: 14, height: 14 };
+      // Ticked, the site's own colours fill the box, so the empty box is what the tick is told from.
+      const ground = await groundOf(page);
+      await expect(checkbox).not.toBeChecked();
+      expect(await inkIn(page, middle, ground)).toBe(0);
+      await checkbox.check();
+      expect(await inkIn(page, middle, ground)).toBeGreaterThan(0.1);
+      await checkbox.uncheck();
+      expect(await inkIn(page, middle, ground)).toBe(0);
+    });
+
+    test("the ring of a scan starting keeps its gap, so it can be seen to turn", async ({ page }) => {
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(`${API}/v1/audits`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await scan(page, `https://example.com/ring-${colorScheme}-${forcedColors}`);
+      await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+      const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+      const box = (await button.boundingBox())!;
+      const ground = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
+      // A screenshot shows the ring where its turn starts: the gap at the top. It is a rem across.
+      const at = (y: number) => ({ x: box.x + box.width / 2 - 2, y: box.y + box.height / 2 + y, width: 4, height: 2 });
+      expect(await inkIn(page, at(-8), ground)).toBe(0);
+      expect(await inkIn(page, at(6), ground)).toBeGreaterThan(0.5);
+      answer();
+      await expect(page).toHaveURL(/\/scan\//);
+    });
+  });
+}

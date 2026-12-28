@@ -1306,6 +1306,15 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   animation: scan-turn var(--turn-duration) linear infinite;
 }
 
+/* Forced colours paint the ring's gap too, and a whole ring turning looks still. */
+@media (forced-colors: active) {
+  .scan-row .button[aria-disabled="true"]::after {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    border-top-color: transparent;
+  }
+}
+
 /* Switched off, its border is a pixel thicker: its padding gives that pixel back. */
 .scan-row .button:disabled {
   padding-inline: calc(var(--space-7) - var(--edge-extra));
@@ -1385,16 +1394,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   background: var(--color-surface);
 }
 
-.scan-pages input::after {
-  content: "";
-  grid-area: 1 / 1;
-  width: var(--tick-width);
-  height: var(--tick-height);
-  border: solid transparent;
-  border-width: 0 var(--border-thick) var(--border-thick) 0;
-  transform: translateY(-0.1em) rotate(45deg);
-}
-
 .scan-pages input::before {
   grid-area: 1 / 1;
 }
@@ -1404,8 +1403,16 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   border-color: var(--color-accent);
 }
 
+/* The tick is drawn only while the box is ticked, never hidden by a transparent border: forced
+   colours paint that border, and every box looked ticked. */
 .scan-pages input:checked::after {
-  border-color: var(--color-accent-ink);
+  content: "";
+  grid-area: 1 / 1;
+  width: var(--tick-width);
+  height: var(--tick-height);
+  border: solid var(--color-accent-ink);
+  border-width: 0 var(--border-thick) var(--border-thick) 0;
+  transform: translateY(-0.1em) rotate(45deg);
 }
 
 /* Forced colours paint the fill in the ground's colour, so the tick is drawn in the text's. */
