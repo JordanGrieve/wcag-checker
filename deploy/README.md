@@ -91,7 +91,8 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
 1. **The API's own limits, at once.** Scans per visitor (3 an hour, 10 a day), per network
    (20 an hour per IPv4 /24 or IPv6 /48), per site (10 a day) and for everyone (150 a day, 2,000
    a month, and 20 hours of scanning a month). Every request: 600 a minute per address;
-   screenshots 30 a minute per address and 1 GB an hour for everyone. A screenshot is stored at
+   screenshots 30 a minute per address; reports and screenshots 100 MB an hour per address and
+   400 MB for everyone, under half of what trips the wire below. A screenshot is stored at
    2 MB at most; a scanned page may make 400 requests (100 per host); a failing scan is tried
    twice. All behind Cloudflare's bot check, which the API refuses to start without. The API
    runs at most 3 instances, a worker at most 30 minutes.

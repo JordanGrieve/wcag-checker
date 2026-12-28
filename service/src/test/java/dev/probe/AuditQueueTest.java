@@ -331,7 +331,7 @@ class AuditQueueTest {
         assertThat(audit.failureMessage()).isEqualTo(
                 "The page didn't finish loading and measuring within 5 seconds, so the scan was stopped.");
         assertThat(audit.stage()).isNull();
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
     }
 
     /**
@@ -375,7 +375,7 @@ class AuditQueueTest {
         assertThat(audit.status()).isEqualTo("failed");
         assertThat(audit.failureCode()).isEqualTo("blocked-address");
         assertThat(audit.failureMessage()).isEqualTo("10.0.0.1 points to a private address, which WCAG Checker doesn't scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
         assertThat(audit.hasScreenshot()).isFalse();
     }
 
@@ -432,7 +432,7 @@ class AuditQueueTest {
         assertThat(audit.failureCode()).isEqualTo("blocked-address");
         assertThat(audit.failureMessage()).isEqualTo("The page couldn't be loaded, and rebind.invalid points to"
                 + " a private address, which WCAG Checker doesn't scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
     }
 
     /** A page that fails to load while its name stays public is still load-failed. */
@@ -470,7 +470,7 @@ class AuditQueueTest {
         assertThat(audit.failureCode()).isEqualTo("site-blocked");
         assertThat(audit.failureMessage()).isEqualTo("127.0.0.1 showed Cloudflare's bot check instead of its page,"
                 + " so there was nothing of the site's to scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
         assertThat(audit.hasScreenshot()).isFalse();
     }
 

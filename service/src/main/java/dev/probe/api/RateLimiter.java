@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
 /**
- * Decides whether another scan may start, and whether another screenshot may be sent. HANDOFF §9:
+ * Decides whether another scan may start, and whether another report or screenshot may be sent. HANDOFF §9:
  * "Rate limit per IP and cap concurrent browsers." Each limit is a count in Postgres
  * ({@link RateLimits}), so they hold however many API instances are running:
  * <ul>
@@ -28,8 +28,11 @@ import org.springframework.util.unit.DataSize;
  *   <li><b>monthly</b>: and {@code probe.api.monthly-limit} scans a calendar month, and none at
  *       all once the workers have spent {@code probe.api.monthly-worker-time} scanning this month
  *       (each attempt adds its time when it ends: jobs.AuditJobs);</li>
- *   <li><b>screenshot bytes</b>: everyone's screenshot downloads together may add up to
- *       {@code probe.api.screenshot-bytes.hourly-max} an hour, a ceiling on what serving them costs.</li>
+ *   <li><b>downloads</b>: the reports and screenshots sent to everyone together may add up to
+ *       {@code probe.api.download-bytes.hourly-max} an hour, a ceiling on what serving them costs, and
+ *       to each client to {@code probe.api.download-bytes.client-hourly-max}, so no one address can
+ *       use it up. Screenshots stop earlier, at {@code probe.api.download-bytes.screenshots-hourly-max}:
+ *       a report reads without its pictures.</li>
  * </ul>
  * A day runs from midnight to midnight UTC, a month from the 1st to the 1st. The controller
  * decides what is counted and in which order (AuditController.submit).
@@ -59,8 +62,19 @@ class RateLimiter {
     static final Duration DAY = RateLimits.LONGEST_WINDOW;
     static final Duration HOUR = Duration.ofHours(1);
 
-    /** The screenshot budget is counted in KiB, so an hour's total never nears the column's limit. */
-    private static final String SCREENSHOT_KIB = "screenshot-kib";
+    /** What is being sent, in the words of its refusal. */
+    enum Download {
+        REPORT("reports"), SCREENSHOT("screenshots");
+
+        final String words;
+
+        Download(String words) {
+            this.words = words;
+        }
+    }
+
+    /** The downloads are counted in KiB, so an hour's total never nears the column's limit. */
+    private static final String DOWNLOAD_KIB = "download-kib";
 
     private final RateLimits limits;
     private final int perWindow;
@@ -72,7 +86,9 @@ class RateLimiter {
     private final int everyonePerDay;
     private final int everyonePerMonth;
     private final long workerSecondsPerMonth;
+    private final long downloadKibPerHour;
     private final long screenshotKibPerHour;
+    private final long clientDownloadKibPerHour;
 
     RateLimiter(RateLimits limits,
             @Value("${probe.api.rate-limit.max}") int perWindow,
@@ -84,7 +100,9 @@ class RateLimiter {
             @Value("${probe.api.daily-limit}") int everyonePerDay,
             @Value("${probe.api.monthly-limit}") int everyonePerMonth,
             @Value("${probe.api.monthly-worker-time}") Duration workerTimePerMonth,
-            @Value("${probe.api.screenshot-bytes.hourly-max}") DataSize screenshotBytesPerHour) {
+            @Value("${probe.api.download-bytes.hourly-max}") DataSize downloadsPerHour,
+            @Value("${probe.api.download-bytes.screenshots-hourly-max}") DataSize screenshotsPerHour,
+            @Value("${probe.api.download-bytes.client-hourly-max}") DataSize clientDownloadsPerHour) {
         if (window.compareTo(DAY) > 0 || networkWindow.compareTo(DAY) > 0) {
             throw new IllegalArgumentException("probe.api.rate-limit.window and probe.api.network-limit.window must be a day or less");
         }
@@ -98,7 +116,9 @@ class RateLimiter {
         this.everyonePerDay = everyonePerDay;
         this.everyonePerMonth = everyonePerMonth;
         this.workerSecondsPerMonth = workerTimePerMonth.toSeconds();
-        this.screenshotKibPerHour = Math.max(1, screenshotBytesPerHour.toKilobytes());
+        this.downloadKibPerHour = Math.max(1, downloadsPerHour.toKilobytes());
+        this.screenshotKibPerHour = Math.max(1, screenshotsPerHour.toKilobytes());
+        this.clientDownloadKibPerHour = Math.max(1, clientDownloadsPerHour.toKilobytes());
     }
 
     /**
@@ -142,9 +162,18 @@ class RateLimiter {
                 .map(w -> new Refusal(Limit.DAILY, w));
     }
 
-    /** Counts a screenshot of this many bytes against the hour's budget, unless it is used up. */
-    Optional<Refusal> forScreenshot(long bytes) {
+    /**
+     * Counts a report or screenshot of this many bytes against the client's hour ({@link ClientAddress#of}),
+     * then everyone's, unless either is used up. Both kinds are added to one total, which only
+     * the reports may take past the screenshots' limit.
+     */
+    Optional<Refusal> forDownload(String client, Download what, long bytes) {
         long kib = Math.max(1, (bytes + 1023) / 1024);
-        return limits.spend(SCREENSHOT_KIB, kib, screenshotKibPerHour, HOUR).map(w -> new Refusal(Limit.BUSY, w));
+        Optional<Duration> wait = limits.spend(DOWNLOAD_KIB + ":" + client, kib, clientDownloadKibPerHour, HOUR);
+        if (wait.isPresent()) {
+            return wait.map(w -> new Refusal(Limit.ADDRESS, w));
+        }
+        long most = what == Download.SCREENSHOT ? screenshotKibPerHour : downloadKibPerHour;
+        return limits.spend(DOWNLOAD_KIB, kib, most, HOUR).map(w -> new Refusal(Limit.BUSY, w));
     }
 }

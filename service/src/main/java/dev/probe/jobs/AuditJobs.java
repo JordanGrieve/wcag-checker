@@ -121,18 +121,19 @@ public class AuditJobs {
     }
 
     /**
-     * One audit as the API shows it. {@code report} is the stored JSON text, or null.
-     * The screenshots' bytes are not loaded here; {@code hasScreenshot} and
-     * {@code hasReflowScreenshot} say whether there are any.
+     * One audit as the API shows it. The report isn't loaded here, nor are the screenshots' bytes:
+     * {@code reportBytes} is how big the report is as JSON text (null when there is none; read it
+     * with {@link #report}), and {@code hasScreenshot} and {@code hasReflowScreenshot} say whether
+     * there are any.
      */
     public record Audit(UUID id, String url, String status, String stage, Instant createdAt, Instant finishedAt,
-            String failureCode, String failureMessage, String report, boolean hasScreenshot,
+            String failureCode, String failureMessage, Long reportBytes, boolean hasScreenshot,
             boolean hasReflowScreenshot, int attemptCount) {}
 
     public Optional<Audit> find(UUID id) {
         return db.sql("""
                 SELECT id, url, status, stage, created_at, finished_at, failure_code, failure_message,
-                       report::text AS report, screenshot IS NOT NULL AS has_screenshot,
+                       octet_length(report::text)::bigint AS report_bytes, screenshot IS NOT NULL AS has_screenshot,
                        reflow_screenshot IS NOT NULL AS has_reflow_screenshot, attempt_count
                 FROM audits WHERE id = :id
                 """)
@@ -146,10 +147,18 @@ public class AuditJobs {
                         instant(rs, "finished_at"),
                         rs.getString("failure_code"),
                         rs.getString("failure_message"),
-                        rs.getString("report"),
+                        rs.getObject("report_bytes", Long.class),
                         rs.getBoolean("has_screenshot"),
                         rs.getBoolean("has_reflow_screenshot"),
                         rs.getInt("attempt_count")))
+                .optional();
+    }
+
+    /** The stored report as JSON text. Empty if there is no such audit or it has none (yet). */
+    public Optional<String> report(UUID id) {
+        return db.sql("SELECT report::text FROM audits WHERE id = :id AND report IS NOT NULL")
+                .param("id", id)
+                .query(String.class)
                 .optional();
     }
 

@@ -254,8 +254,11 @@ GET /v1/audits/{id}
        "screenshot": null | "/v1/audits/{id}/screenshot",
        "reflowScreenshot": null | "/v1/audits/{id}/screenshot-320"}
   404 {"error": "not-found", "message": "..."}
+  429 the POST's, once there is a report: too much has been sent this hour, to this address
+      ("address") or to everyone ("busy")
 GET /v1/audits/{id}/screenshot        image/jpeg
 GET /v1/audits/{id}/screenshot-320    image/jpeg: the reflow check's, the page 320 CSS pixels wide
+  429 the same, or more than 30 a minute from this address
 GET /v1/checks/{id}
   200 {"id", "url", "pages": 2-5, "status": "running" | "done", "createdAt",
        "foundIn": null | "sitemap" | "menu" | "none" | "unread"  (null until the url's scan has
