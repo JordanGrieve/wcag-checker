@@ -1,8 +1,10 @@
 package dev.probe.api;
 
 import dev.probe.jobs.RateLimits;
+import dev.probe.jobs.RateLimits.Budget;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -169,16 +171,9 @@ class RateLimiter {
      */
     Optional<Refusal> forDownload(String client, Download what, long bytes) {
         long kib = Math.max(1, (bytes + 1023) / 1024);
-        String clients = DOWNLOAD_KIB + ":" + client;
-        Optional<Duration> wait = limits.spend(clients, kib, clientDownloadKibPerHour, HOUR);
-        if (wait.isPresent()) {
-            return wait.map(w -> new Refusal(Limit.ADDRESS, w));
-        }
-        long most = what == Download.SCREENSHOT ? screenshotKibPerHour : downloadKibPerHour;
-        wait = limits.spend(DOWNLOAD_KIB, kib, most, HOUR);
-        if (wait.isPresent()) {
-            limits.giveBack(clients, kib, HOUR);
-        }
-        return wait.map(w -> new Refusal(Limit.BUSY, w));
+        Budget theirs = new Budget(DOWNLOAD_KIB + ":" + client, clientDownloadKibPerHour);
+        Budget everyones = new Budget(DOWNLOAD_KIB, what == Download.SCREENSHOT ? screenshotKibPerHour : downloadKibPerHour);
+        return limits.spend(List.of(theirs, everyones), kib, HOUR)
+                .map(used -> new Refusal(used.budget().equals(theirs) ? Limit.ADDRESS : Limit.BUSY, used.retryAfter()));
     }
 }

@@ -11,8 +11,11 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -173,6 +176,29 @@ class DownloadLimitsTest {
         assertThat(get("/v1/audits/" + id, "203.0.113.9").statusCode()).as("the report").isEqualTo(200);
     }
 
+    /** A page asks for its pictures all at once: each refusal undoes only what it had counted itself. */
+    @Test
+    void whatWasRefusedForEveryoneIsNotTakenFromTheAddressHoweverManyAskAtOnce() throws Exception {
+        UUID id = finishedAudit(new byte[4096], new byte[1024], report(100));
+        for (int i = 0; i < 3; i++) {
+            assertThat(get("/v1/audits/" + id + "/screenshot").statusCode()).isEqualTo(200);
+        }
+
+        // An address no other test uses: they'd share its requests a minute (api.RequestLimit).
+        HttpRequest request = request("/v1/audits/" + id + "/screenshot", "203.0.113.11");
+        List<CompletableFuture<HttpResponse<byte[]>>> asked = Stream
+                .generate(() -> http.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray()))
+                .limit(16)
+                .toList();
+
+        // Every answer first: one still on its way would be counted in the next test.
+        List<byte[]> answers = asked.stream().map(answer -> answer.join().body()).toList();
+        assertThat(answers).allSatisfy(body ->
+                assertThat(JSON.readTree(body).get("limit").asString()).isEqualTo("busy"));
+        assertThat(db.sql("SELECT coalesce(sum(count), 0) FROM rate_limits WHERE client LIKE '%203.0.113.11'")
+                .query(Long.class).single()).as("counted against the address").isZero();
+    }
+
     /**
      * The limits that ship leave room under the tripwire. The API counts clock hours; the tripwire
      * adds up any hour, so one that straddles two of ours can hold two budgets. The rest is for
@@ -220,10 +246,13 @@ class DownloadLimitsTest {
     }
 
     private HttpResponse<byte[]> get(String path, String address) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                        .timeout(Duration.ofSeconds(30))
-                        .header("X-Forwarded-For", address)
-                        .build(),
-                HttpResponse.BodyHandlers.ofByteArray());
+        return http.send(request(path, address), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private HttpRequest request(String path, String address) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(30))
+                .header("X-Forwarded-For", address)
+                .build();
     }
 }

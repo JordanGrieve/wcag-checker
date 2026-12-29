@@ -2,11 +2,13 @@ package dev.probe.jobs;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The SQL behind the API's limits: counters in the {@code rate_limits} table, shared by every API
@@ -70,9 +72,11 @@ public class RateLimits {
     private static final String WINDOW_START = "to_timestamp(floor(extract(epoch FROM now()) / :seconds) * :seconds)";
 
     private final JdbcClient db;
+    private final TransactionTemplate transaction;
 
-    public RateLimits(JdbcClient db) {
+    public RateLimits(JdbcClient db, TransactionTemplate transaction) {
         this.db = db;
+        this.transaction = transaction;
     }
 
     /**
@@ -126,15 +130,42 @@ public class RateLimits {
                 .update();
     }
 
+    /** A total that may be added to until it reaches {@code limit}. */
+    public record Budget(String counter, long limit) {}
+
+    /** The budget that had nothing left, and how long until its window ends. */
+    public record UsedUp(Budget budget, Duration retryAfter) {}
+
+    /**
+     * Adds {@code amount} to every one of these budgets for this fixed window, or to none when one
+     * has already reached its limit: for budgets of something other than requests, such as bytes
+     * sent. In one transaction, so what was added is undone with the refusal, in the window it was
+     * added in, and nobody else's request sees it meanwhile. Requests that share a budget take
+     * turns on its row until then: name them in the same order everywhere, the busiest last.
+     *
+     * @return empty if the amount was added, otherwise the first budget with nothing left
+     */
+    public Optional<UsedUp> spend(List<Budget> budgets, long amount, Duration window) {
+        return transaction.execute(status -> {
+            for (Budget budget : budgets) {
+                Optional<Duration> wait = add(budget.counter(), amount, budget.limit(), window);
+                if (wait.isPresent()) {
+                    status.setRollbackOnly();
+                    return wait.map(w -> new UsedUp(budget, w));
+                }
+            }
+            return Optional.empty();
+        });
+    }
+
     /**
      * Adds {@code amount} to {@code counter}'s total for this fixed window, unless the total has
-     * already reached {@code limit}: for budgets of something other than requests, such as bytes
-     * sent. The conditional update makes concurrent callers take turns on the row, so at most one
-     * amount goes over the limit.
+     * already reached {@code limit}. The conditional update makes concurrent callers take turns on
+     * the row, so at most one amount goes over the limit.
      *
      * @return empty if the amount was added, otherwise how long until the window ends
      */
-    public Optional<Duration> spend(String counter, long amount, long limit, Duration window) {
+    private Optional<Duration> add(String counter, long amount, long limit, Duration window) {
         long seconds = Math.max(1, window.toSeconds());
         Optional<Long> added = db.sql("""
                 INSERT INTO rate_limits AS r (client, window_start, count)
@@ -157,22 +188,6 @@ public class RateLimits {
                 .query(Double.class)
                 .single();
         return Optional.of(wait(remaining));
-    }
-
-    /**
-     * Takes {@code amount}, just added by {@link #spend}, off {@code counter}'s total again. When
-     * the window ended in between there is nothing to give back: the total began again at nothing,
-     * and never goes under it.
-     */
-    public void giveBack(String counter, long amount, Duration window) {
-        db.sql("""
-                UPDATE rate_limits SET count = greatest(0, count - :amount)
-                WHERE client = :client AND window_start = %s
-                """.formatted(WINDOW_START))
-                .param("client", counter)
-                .param("seconds", Math.max(1, window.toSeconds()))
-                .param("amount", amount)
-                .update();
     }
 
     /**
