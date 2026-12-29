@@ -17,6 +17,15 @@ async function open(page: Page, path: string) {
     .not.toBe("");
 }
 
+/**
+ * Turns the wheel down, and waits for the page to get there: Safari's engine glides, and a turn
+ * back up part-way only makes it stop sooner, so the page would never have moved up.
+ */
+async function wheelDown(page: Page) {
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1200);
+}
+
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 390, height: 800 },
@@ -25,7 +34,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await open(page, "/example/audit/");
     expect(await top(page)).toBe(0);
-    await page.mouse.wheel(0, 1200);
+    await wheelDown(page);
     await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
     await expect(page.locator("html")).toHaveAttribute("data-header", "hidden");
     await page.mouse.wheel(0, -200);
@@ -39,7 +48,7 @@ for (const viewport of [
 test("scrolls away with the page on a short window, so it never covers much of it", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 380 });
   await open(page, "/example/audit/");
-  await page.mouse.wheel(0, 1200);
+  await wheelDown(page);
   await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
   await page.mouse.wheel(0, -200);
   await page.waitForTimeout(200);
@@ -50,7 +59,7 @@ test("scrolls away with the page on a short window, so it never covers much of i
 test("comes back when focus moves into it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "/example/audit/");
-  await page.mouse.wheel(0, 1200);
+  await wheelDown(page);
   await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
   await page.locator(".site-header .brand").focus();
   await expect.poll(() => top(page)).toBe(0);
