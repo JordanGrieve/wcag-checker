@@ -3,17 +3,16 @@
 // as the page opens, printed, with reduced motion (2.3.3) or without JavaScript, everything
 // shows as it is; and nothing focused or linked to is left under the header (2.4.11, 2.4.12).
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { started } from "../started";
 
 const opacity = (part: Locator) => part.evaluate((el) => getComputedStyle(el).opacity);
 const lifted = (part: Locator) => part.evaluate((el) => getComputedStyle(el).translate);
 
-/** Opens the landing page and waits for its scripts to start (the header measures itself first). */
+/** Opens the landing page and waits for its scripts to start. */
 async function open(page: Page, height = 800) {
   await page.setViewportSize({ width: 1280, height });
   await page.goto("/");
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--header-now")))
-    .not.toBe("");
+  await started(page);
 }
 
 test.describe("with motion", () => {

@@ -2,6 +2,7 @@
 // on every width; on a short window it scrolls away with the page. Whatever is focused or
 // linked to is never left under it (2.4.11, 2.4.12).
 import { expect, test, type Page } from "@playwright/test";
+import { started } from "../started";
 
 // Without the slide, so where the header is can be read the moment it moves.
 test.use({ reducedMotion: "reduce" });
@@ -9,12 +10,10 @@ test.use({ reducedMotion: "reduce" });
 const top = (page: Page) => page.locator(".site-header").evaluate((h) => h.getBoundingClientRect().top);
 const bottom = (page: Page) => page.locator(".site-header").evaluate((h) => h.getBoundingClientRect().bottom);
 
-/** Opens a page and waits for the header's script to start (it measures the header first). */
+/** Opens a page and waits for the header's script to start. */
 async function open(page: Page, path: string) {
   await page.goto(path);
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--header-now")))
-    .not.toBe("");
+  await started(page);
 }
 
 /**

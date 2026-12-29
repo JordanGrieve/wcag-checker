@@ -598,6 +598,8 @@ test.describe("print", () => {
 
   test("prints the address of links to other sites after them", async ({ page }) => {
     await page.goto("/example/axe/");
+    // React takes the shut findings' own links out of the page as it starts: read after that.
+    await expect(page.locator("[data-starts-shut]")).toHaveCount(0);
     await page.emulateMedia({ media: "print" });
     const links = page.locator(".report a[href^='http']");
     expect(await links.count()).toBeGreaterThan(0);
