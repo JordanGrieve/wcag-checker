@@ -646,11 +646,22 @@ export const VIEW_LIMITED_HEADING = "Too many requests for now";
 
 /** Which limit that was and how long to wait, before the link to the example report. */
 export function viewLimitedText(seconds: number | null, limit: RateLimit): string {
+  const [why, wait] = viewLimit(seconds, limit);
+  return `${why} Try again ${wait}. Meanwhile you can`;
+}
+
+/** The same in a finished check's row, for a page whose report the scanner won't send for now. */
+export function pageLimitedText(seconds: number | null, limit: RateLimit): string {
+  const [why, wait] = viewLimit(seconds, limit);
+  return `${why} Reload this page ${wait}.`;
+}
+
+function viewLimit(seconds: number | null, limit: RateLimit): [why: string, wait: string] {
   const why =
     limit === "busy"
       ? "WCAG Checker has sent as many reports as it can for now."
       : "Your address has asked WCAG Checker for too much in a short time.";
-  return `${why} Try again ${seconds === null ? "in a few minutes" : waitText(seconds)}. Meanwhile you can`;
+  return [why, seconds === null ? "in a few minutes" : waitText(seconds)];
 }
 
 // --- A check of several pages (components/ScanBox.tsx, components/CheckPage.tsx) ---
@@ -747,7 +758,7 @@ export function checkFixPagesText(on: number, of: number): string {
 
 /** Why a page that finished can't be shown in the check's overview (lib/check.ts). */
 export const CHECK_PAGE_UNREADABLE = {
-  fetch: "Its report couldn’t be fetched from the scanner.",
+  fetch: "Its report couldn’t be fetched from the scanner. Reload this page to try again.",
   unfinished: "Its scan didn’t finish.",
 } as const;
 

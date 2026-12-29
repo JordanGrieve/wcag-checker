@@ -15,7 +15,7 @@ import {
   type FailureCode,
   type Fetch,
 } from "./scan-api";
-import { CHECK_PAGE_UNREADABLE } from "./words";
+import { CHECK_PAGE_UNREADABLE, pageLimitedText } from "./words";
 
 /** One page of a finished check, as the overview shows it. */
 export type CheckPage =
@@ -31,6 +31,9 @@ export function checkPage(entry: CheckAudit, answer: AuditResult | null): CheckP
   const { id, url } = entry;
   if (entry.status === "failed") return { kind: "failed", id, url, code: failureCode(entry) };
   if (entry.status !== "done") return { kind: "unreadable", id, url, problem: CHECK_PAGE_UNREADABLE.unfinished };
+  if (answer?.kind === "rate-limited") {
+    return { kind: "unreadable", id, url, problem: pageLimitedText(answer.retryAfterSeconds, answer.limit) };
+  }
   if (answer === null || answer.kind !== "audit") {
     return { kind: "unreadable", id, url, problem: CHECK_PAGE_UNREADABLE.fetch };
   }
