@@ -8,6 +8,7 @@ import dev.probe.jobs.AuditJobs;
 import dev.probe.jobs.Checks;
 import dev.probe.pages.PagePicker;
 import dev.probe.probes.pages.SitePagesProbe;
+import dev.probe.urls.WebUrl;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
@@ -111,15 +112,15 @@ public class CheckPages {
 
     /**
      * Where the page was when it was read, or {@code scanned} when that isn't an http(s) address
-     * Java can read: a browser leaves characters such as | and { unescaped in a query, and a page
-     * can move itself to about:blank. The page's own report must never be lost over it.
+     * Java can read: a page can move itself to about:blank. The page's own report must never be
+     * lost over it.
      */
     static URI startOf(String page, URI scanned) {
         if (page == null) {
             return scanned;
         }
         try {
-            URI uri = new URI(page);
+            URI uri = new URI(WebUrl.encoded(page));
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             return (scheme.equals("http") || scheme.equals("https")) && uri.getHost() != null ? uri : scanned;
         } catch (URISyntaxException notReadable) {

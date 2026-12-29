@@ -1,5 +1,6 @@
 package dev.probe.browser;
 
+import dev.probe.urls.WebUrl;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Frame;
@@ -166,7 +167,7 @@ final class RequestFilter {
         APIResponse response = route.fetch(new Route.FetchOptions().setMaxRedirects(0));
         String at = url;
         for (int hops = 0; REDIRECTS.contains(response.status()) && response.headers().containsKey("location"); hops++) {
-            String next = URI.create(at).resolve(response.headers().get("location").strip()).toString();
+            String next = URI.create(WebUrl.encoded(at)).resolve(WebUrl.encoded(response.headers().get("location").strip())).toString();
             response.dispose();
             if (isPage) {
                 // An empty page rather than an abort: an aborted navigation leaves Chromium
@@ -191,7 +192,7 @@ final class RequestFilter {
                 return;
             }
             Route.FetchOptions options = new Route.FetchOptions().setUrl(next).setMaxRedirects(0);
-            if (!origin(next).equals(origin(at))) {
+            if (!WebUrl.site(next).equals(WebUrl.site(at))) {
                 options.setHeaders(withoutCredentials(request.headers()));
             }
             if (response.status() == 303) {
@@ -250,7 +251,7 @@ final class RequestFilter {
         if (requests >= limits.maxRequests()) {
             return Optional.of("more than " + limits.maxRequests() + " requests in one scan");
         }
-        String host = Optional.ofNullable(URI.create(url).getHost()).orElse("").toLowerCase(Locale.ROOT);
+        String host = WebUrl.host(url);
         int toHost = requestsByHost.getOrDefault(host, 0);
         if (toHost >= limits.maxRequestsPerHost()) {
             return Optional.of("more than " + limits.maxRequestsPerHost() + " requests to " + host + " in one scan");
@@ -398,10 +399,6 @@ final class RequestFilter {
         return kept;
     }
 
-    private static String origin(String url) {
-        URI uri = URI.create(url);
-        return uri.getScheme() + "://" + uri.getRawAuthority();
-    }
 
     /** The declared size, or -1 when the server did not say (a streamed answer). */
     private static long contentLength(APIResponse response) {

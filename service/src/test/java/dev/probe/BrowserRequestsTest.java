@@ -167,6 +167,26 @@ class BrowserRequestsTest {
     }
 
     /**
+     * An address can hold characters a browser sends as they are and java.net.URI refuses
+     * ("|", "{", a lone "%"): in a file's own address, in a redirect to it, and in the page's.
+     */
+    @Test
+    void addressesWithCharactersOnlyBrowsersAllowAreLoaded() {
+        String odd = "/pages/titled.html?family=Lato|Lora&t={x}^`&off=100%";
+        URI start = URI.create(PageServer.url("/redirect?to=" + encode(PageServer.url(odd))));
+
+        String result = loader.withPage(start, LIMIT, gate, stage -> { }, page -> page.evaluate("""
+                async (urls) => {
+                  const seen = [document.title];
+                  for (const url of urls) seen.push((await fetch(url)).status);
+                  return seen.join(' ');
+                }""", List.of(odd, "/redirect?to=" + encode(odd))).toString());
+
+        // 400 is the test server's own answer: the JDK's HTTP server reads addresses with URI too.
+        assertThat(result).isEqualTo("Probe test page 400 200");
+    }
+
+    /**
      * Why every request is fetched by the driver rather than let through: Chromium's request
      * interception does not see redirect hops. With plain {@code route.resume()} the hop to the
      * private address is made without the handler ever being asked. If a Playwright upgrade

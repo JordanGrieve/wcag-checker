@@ -7,7 +7,7 @@ import java.util.Optional;
  * {@link PageLoader} asks it about the page itself, every redirect, every subresource, frame,
  * fetch and WebSocket, and then about the address each fetch actually connected to. The hosted
  * worker answers with its URL guard. It lives here, not in {@code guard}, because
- * {@code browser} imports nothing else from {@code dev.probe}.
+ * {@code browser} never imports {@code guard}.
  *
  * <p>Both methods are abstract on purpose: a gate that forgot the connection check would
  * silently drop the DNS-rebinding defence, so every gate has to say what it does.

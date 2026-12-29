@@ -63,6 +63,7 @@ can change and review without touching Java, and which the viewer could read too
 | `probes` | Loading probe JS, and running it in Probe's own JavaScript world in each frame (a Chromium isolated world over CDP: the page's DOM, but globals and built-ins the page's scripts can't reach). Every probe and axe-core run there, never through `page.evaluate` | `ProbeScripts`, `ProbeWorld` |
 | `probes.<name>` | One probe's Java side: calling its JS, measuring, its result types and enums | `probes.contrast.*`, `probes.axe.*`, `probes.interaction.*` (the keyboard walk: real Tab presses, each stop photographed with focus and without, `FocusChange`; and form fields' labels against their names), `probes.pages.SitePagesProbe` (judges nothing: a site's other pages, from its sitemap, fetched by the page so the scanner's request checks see each fetch, and its menus, for a multi-page check) |
 | `colour` | Colour types and arithmetic with no WCAG text rules: sRGB curve, OKLCH, luminance, ratio | `Rgba`, `Oklch`, `Srgb`, `Contrast` |
+| `urls` | Reading the addresses browsers use, which `java.net.URI` is stricter about. Decides nothing: whether an address may be loaded is `guard`'s | `WebUrl` |
 | `fixes` | Turning a failure into a computed fix | `ColourFix` |
 | `summary` | Reading a results folder of per-page reports and rendering the Markdown job summary; which findings fail a job; reading `probe-decisions.json` and applying it (a finding's key and fingerprint, as the viewer computes them) | `ResultsFolder`, `MarkdownSummary`, `FailOn`, `DecisionsFile`, `FindingKey`, `PageDecisions` |
 | `audit` | Classifying measurements into failed / needs a human / exempt / not tested, verifying fixes, fix groups ("what to fix first"), rule explanations (`about`) and WCAG coverage from `content/`, and the report JSON shape. `PageAudit` runs everything on one page | `PageAudit`, `ContrastAudit`, `AxeAudit`, `InteractionAudit` (Probe's keyboard and voice rules), `FixGroups`, `RuleContent`, `CoverageMap`, `AuditReport` |
@@ -91,7 +92,8 @@ cli ──► audit ──► fixes ──────────────�
  └──► browser
 
 api ────► guard, jobs                (never browser, audit, worker or Playwright)
-worker ─► guard, jobs, audit, browser
+worker ─► guard, jobs, audit, browser, urls
+guard, browser ─► urls
 ```
 
 Rules (`service/src/test/java/dev/probe/PackageRulesTest.java` checks each one from the source's
@@ -99,14 +101,15 @@ imports; change a rule here and there together):
 - `api` must not import Playwright or the engine (HANDOFF §5: "The app never imports
   Playwright. The only coupling is the HTTP contract"). It reaches the worker only through
   `jobs.WorkerLauncher`.
-- `jobs`, `guard` and `pages` import nothing else from `dev.probe`. SQL lives only in `jobs`.
+- `jobs` and `pages` import nothing else from `dev.probe`, and `guard` only `urls`. SQL lives
+  only in `jobs`.
 - Nothing imports `api` or `worker`; `cli`, `api` and `worker` are the outer layers, side by side.
 - Every bean in `api`, `jobs`, `guard` and `worker` carries a `@Profile`, so the CLI (no profile)
   starts exactly as before: no web server, no database.
-- `colour` imports nothing from `dev.probe`. It is the bottom layer: anything about colours
-  that is not a WCAG rule about text belongs there.
-- `browser` and `probes` import nothing else from `dev.probe`; `probes.<name>` may import
-  `probes` and `colour`.
+- `colour` and `urls` import nothing from `dev.probe`. They are the bottom layer: anything about
+  colours that is not a WCAG rule about text belongs in `colour`.
+- `probes` imports nothing else from `dev.probe`, and `browser` only `urls`; `probes.<name>` may
+  import `probes` and `colour`.
 - `summary` must not import `browser`, so a browser record that ends up in the report is
   copied into `AuditReport` (`Settled`, `Box`) rather than used directly.
 - Nothing imports `cli`. It is the outermost layer.

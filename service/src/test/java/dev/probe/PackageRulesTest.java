@@ -54,10 +54,11 @@ class PackageRulesTest {
                     "dev.probe.worker", "dev.probe.probes", "dev.probe.fixes", "dev.probe.summary", "dev.probe.cli"),
                     "api never imports Playwright or the engine; it reaches the worker only through jobs"),
             new Rule("jobs", engineExcept("jobs"), "jobs imports nothing else from dev.probe"),
-            new Rule("guard", engineExcept("guard"), "guard imports nothing else from dev.probe"),
+            new Rule("guard", engineExcept("guard", "urls"), "guard may import only urls"),
             new Rule("pages", engineExcept("pages"), "pages imports nothing else from dev.probe"),
-            new Rule("colour", engineExcept("colour"), "colour is the bottom layer"),
-            new Rule("browser", engineExcept("browser"), "browser imports nothing else from dev.probe"),
+            new Rule("colour", engineExcept("colour"), "colour is a bottom layer"),
+            new Rule("urls", engineExcept("urls"), "urls is a bottom layer"),
+            new Rule("browser", engineExcept("browser", "urls"), "browser may import only urls"),
             new Rule("probes", engineExcept("probes", "colour"), "probes.<name> may import only probes and colour"),
             // The line above lets colour into probes itself too: that is for probes.<name> only.
             new Rule("probes", true, List.of("dev.probe.colour"),
@@ -71,7 +72,7 @@ class PackageRulesTest {
     /** Every dev.probe package except the ones named. */
     private static List<String> engineExcept(String... allowed) {
         List<String> all = new ArrayList<>(List.of("api", "audit", "browser", "cli", "colour", "fixes", "guard", "jobs",
-                "pages", "probes", "summary", "worker"));
+                "pages", "probes", "summary", "urls", "worker"));
         all.removeAll(List.of(allowed));
         return all.stream().map(p -> "dev.probe." + p).toList();
     }
