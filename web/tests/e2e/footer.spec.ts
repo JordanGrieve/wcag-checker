@@ -1,6 +1,7 @@
 // The site's footer: what Probe is, its links in two groups, the notice and the privacy promise.
 // The build these tests run on has no hosted scan, so there is no "Scan a page" link.
 import { expect, test } from "@playwright/test";
+import { started } from "../started";
 
 test("says what WCAG Checker is, with its links in two groups, the notice and the privacy promise", async ({
   page,
@@ -54,6 +55,26 @@ test("crossing to a phone's width and back never hides what has focus", async ({
   await page.keyboard.press("Enter");
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(example).toBeFocused();
+});
+
+test("a group shut on a phone has links that work once the window is wide", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await started(page);
+  const nav = page.getByRole("navigation", { name: "Footer" });
+  const button = nav.getByRole("button", { name: "Use WCAG Checker" });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  // An iPhone's tap leaves focus where it was, so not on the button that goes as the phone is turned.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const example = nav.getByRole("link", { name: "Example report" });
+  await expect(example).toBeVisible();
+  await example.focus();
   await expect(example).toBeFocused();
 });
 
