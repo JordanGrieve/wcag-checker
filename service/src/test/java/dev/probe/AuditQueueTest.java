@@ -442,6 +442,21 @@ class AuditQueueTest {
                 .doesNotContain("probe-page-text");
     }
 
+    /** An error the page's own script throws at Probe is in the page's words, and as long as it likes. */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    @ExtendWith(OutputCaptureExtension.class)
+    void anErrorThePageThrowsIsLoggedWithoutItsWords(CapturedOutput output) {
+        UUID id = jobs.insert(PageServer.url("/pages/throws.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().failureCode()).isEqualTo("internal");
+        assertThat(output.getAll())
+                .contains("Audit " + id + " failed while MEASURING")
+                .contains("com.microsoft.playwright.PlaywrightException: Error")
+                .doesNotContain("probe-page-text");
+    }
+
     /**
      * Postgres adds to an error the part of the JSON it was reading, which is the page's text. The
      * driver is told to leave it out (logServerErrorDetail), so no message carries it anywhere.

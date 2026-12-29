@@ -1,34 +1,71 @@
 package dev.probe.browser;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.microsoft.playwright.PlaywrightException;
 import java.io.IOException;
+import java.net.ProtocolException;
 import java.sql.SQLException;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What of an exception a log line may carry: never the scanned page's text, or a URL past its site. */
 class LoggedErrorTest {
 
-    @Test
-    void keepsWhatTheBrowserSaidButNotAUrlsPathOrQuery() {
-        PlaywrightException error = new PlaywrightException("""
-                Error {
-                  message='net::ERR_ABORTED at https://example.com/reset?token=probe-secret b=probe-secret
-                  name='Error
-                  stack='Error: net::ERR_ABORTED at https://example.com/reset?token=probe-secret
-                """);
+    private static final String PLAYWRIGHT = "com.microsoft.playwright.PlaywrightException";
 
-        assertThat(LoggedError.of(error)).hasMessage(
-                "com.microsoft.playwright.PlaywrightException: net::ERR_ABORTED at https://example.com");
-        assertThat(LoggedError.inWords(new PlaywrightException("Target crashed")))
-                .isEqualTo("com.microsoft.playwright.PlaywrightException: Target crashed");
-        assertThat(LoggedError.inWords(new PlaywrightException("can't open data:text/html,probe-secret")))
-                .endsWith(": can't open data:");
+    /** What the browser and its driver say of themselves, as they word it, and nothing after it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            net::ERR_ABORTED at https://example.com/reset?token=probe-secret | net::ERR_ABORTED
+            Timeout 30000ms exceeded.                                        | Timeout 30000ms exceeded
+            Target crashed                                                   | Target crashed
+            Target page, context or browser has been closed                  | Target page, context or browser has been closed
+            Page crashed                                                     | Page crashed
+            Protocol error (Page.captureScreenshot): probe-secret            | Protocol error (Page.captureScreenshot)
+            TypeError: Cannot read properties of null (reading 'x')          | TypeError
+            """)
+    void keepsWhatTheBrowserSaid(String message, String kept) {
+        String wrapped = """
+                Error {
+                  message='%s
+                  name='Error
+                  stack='Error: %s
+                """.formatted(message, message);
+
+        assertThat(LoggedError.of(new PlaywrightException(wrapped))).hasMessage(PLAYWRIGHT + ": " + kept);
+        assertThat(LoggedError.inWords(new PlaywrightException(message))).isEqualTo(PLAYWRIGHT + ": " + kept);
+    }
+
+    /** An error a page's script threw reaches Probe as the browser's, in the page's own words. */
+    @ParameterizedTest
+    @ValueSource(strings = {"probe-secret", "ProbeSecret: probe-secret", "Uncaught \"probe-secret\"",
+            "probe-secret net::ERR_ABORTED", "can't open data:text/html,probe-secret"})
+    void ofAnErrorThePageThrewSaysOnlyItsKind(String message) {
+        assertThat(LoggedError.inWords(new PlaywrightException(message))).isEqualTo(PLAYWRIGHT);
+    }
+
+    /** The page chooses how long its error is, and the worker that logs it has no deadline any more. */
+    @Test
+    void isQuickHoweverLongTheMessage() {
+        String endless = "a".repeat(1_000_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(LoggedError.inWords(new PlaywrightException(endless))).isEqualTo(PLAYWRIGHT);
+            assertThat(LoggedError.inWords(new IOException(endless))).hasSizeLessThan(400);
+        });
     }
 
     @Test
     void keepsWhatTheDiskAndTheDatabaseSaid() {
+        assertThat(LoggedError.inWords(new IOException("can't open https://example.com/reset?token=probe-secret now")))
+                .isEqualTo("java.io.IOException: can't open https://example.com");
+        // The JDK's HTTP client quotes the line another server sent.
+        assertThat(LoggedError.inWords(new ProtocolException("Invalid status line: \"probe-secret\"")))
+                .isEqualTo("java.net.ProtocolException");
         assertThat(LoggedError.inWords(new IOException("No space left on device")))
                 .isEqualTo("java.io.IOException: No space left on device");
         assertThat(LoggedError.inWords(new SQLException("ERROR: value too long\n  Detail: probe-secret")))
