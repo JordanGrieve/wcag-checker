@@ -2,7 +2,7 @@
 // regions, as assistive technology gets them (the report's structure section), each with what a
 // person should check about it. Screen reader users often move through a page by its headings
 // and landmarks, so this is the page as they would skim it.
-import { entriesFor, type Entry } from "@/lib/findings";
+import { entriesFor, findingSays, type Entry } from "@/lib/findings";
 import type { Report } from "@/lib/report";
 import { landmarkTree, landmarkWords, structureSentence, type LandmarkNode } from "@/lib/structure";
 import { plural } from "@/lib/words";
@@ -122,10 +122,5 @@ function Landmarks({ nodes, labelledBy }: { nodes: readonly LandmarkNode[]; labe
 
 /** What a person should check, each linking to its finding. */
 function Flags({ entries }: { entries: Entry[] }) {
-  return (
-    <FindingLinks
-      entries={entries}
-      textOf={(entry) => (entry.item.kind === "rule" ? (entry.item.finding.messages[0] ?? entry.rule) : entry.rule)}
-    />
-  );
+  return <FindingLinks entries={entries} textOf={(entry) => findingSays(entry.item)} />;
 }

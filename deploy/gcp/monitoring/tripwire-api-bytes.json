@@ -2,7 +2,7 @@
   "displayName": "probe-tripwire: API downloads",
   "documentation": {
     "mimeType": "text/markdown",
-    "content": "The API sent more than 1 GiB in an hour, almost all of it screenshots: far more than real visitors download. Someone may be downloading screenshots over and over, which Google bills as network traffic. The cost stop has closed the API to the public. Reopen it with `PROJECT_ID=__PROJECT_ID__ deploy/gcp/14-cost-stop.sh --reopen`."
+    "content": "The API sent more than 1 GiB in an hour: far more than real visitors download, and more than its own limit on reports and screenshots (400 MB an hour) should let through, so that limit may not be working. Google bills it as network traffic. The cost stop has closed the API to the public. Reopen it with `PROJECT_ID=__PROJECT_ID__ deploy/gcp/14-cost-stop.sh --reopen`."
   },
   "combiner": "OR",
   "conditions": [

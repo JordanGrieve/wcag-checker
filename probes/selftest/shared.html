@@ -19,6 +19,8 @@
                             technology.
       data-expect-html      "whole": htmlOf is the element's whole outerHTML; "cut": its first
                             300 characters and an ellipsis.
+      data-expect-starts    what cut must return for the element's text at 5, 6 and 7
+                            characters, with a space between them.
 
     The selectors outside shadow roots are the ones every probe wrote before the helpers were
     shared, so a probe's report is unchanged by sharing them.
@@ -37,6 +39,18 @@
     <div id="twice-a"><span id="dup" data-case="an id used twice is not used"
                             data-expect-selector="#twice-a > span">One</span></div>
     <div id="twice-b"><span id="dup">Two</span></div>
+    <!-- An id or an element's name is repeated in the selector of everything inside it, so a page
+         could make its report as heavy as it liked with one very long one. -->
+    <div id="long-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"><u
+      data-case="an id over 200 characters is not used" data-expect-selector="#main > div:nth-of-type(3) > u">Long id</u></div>
+    <section id="names">
+      <p>Before</p>
+      <long-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+        data-case="an element's name over 100 characters is not used, only its place"
+        data-expect-selector="#names > *:nth-child(2)">Long name</long-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy>
+      <o:p data-case="a name with CSS punctuation is escaped, as Word's &lt;o:p&gt; is"
+           data-expect-selector="#names > o\:p">Word</o:p>
+    </section>
   </main>
   <article>
     <b data-case="with no id above it, a path from the root element"
@@ -55,6 +69,9 @@
           </template>
         </div>
       </section>
+      <em>First of two at the top</em>
+      <em data-case="one of two alike at the top of a shadow root says which"
+          data-expect-selector="#host >>> em:nth-of-type(2)">Second</em>
       <slot></slot>
     </template>
     <span data-case="a host's own child, shown through a slot, is in the page"
@@ -71,6 +88,8 @@
        data-expect-shown="true">Visible again</p>
   </div>
 
+  <p data-case="text is never cut through the middle of an emoji, which is two characters"
+     data-expect-starts="abcd… abcd😀… abcd😀e">abcd😀e</p>
   <p data-case="long HTML is cut to 300 characters" data-expect-html="cut">This paragraph is long enough
     that its outerHTML passes three hundred characters, so htmlOf keeps only the first three hundred
     and adds an ellipsis. The selector identifies the element; the HTML only helps a person read it,

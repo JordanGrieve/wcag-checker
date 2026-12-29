@@ -1,5 +1,5 @@
 // A finding's element in plain words, for people who don't read CSS selectors: 'link “Read
-// more”', 'paragraph “Work” in footer', 'image with no text alternative, inside a frame'.
+// more”', 'paragraph “Work” in footer', 'image with no text alternative, inside a shadow root'.
 // Worked out from what the report already has: the selector, the HTML axe-core gives, and the
 // text Probe measured. Nothing is looked up in the page. The selector and HTML stay available
 // behind "Show code" for developers. Tested in tests/unit/element.test.ts.
@@ -262,7 +262,9 @@ export function describeElement(facts: ElementFacts): string {
       break;
     }
   }
-  if (facts.selector.includes(">>>")) words += ", inside a frame";
+  // probes/axe.js joins a frame's selector to what is in it with ">>> frame >>>".
+  if (facts.selector.includes(">>> frame >>>")) words += ", inside a frame";
+  else if (facts.selector.includes(">>>")) words += ", inside a shadow root";
   return words;
 }
 

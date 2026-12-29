@@ -9,6 +9,10 @@
 // - The network failing is retried with a growing wait. After MAX_NETWORK_FAILURES in a row the
 //   service is taken to be down ("unreachable"). A request with no answer after
 //   REQUEST_DEADLINE_MS counts as one of those failures, so a stalled connection ends too.
+// - So is trouble at the service that is mostly over in seconds (its database waking up, a new
+//   version starting, a limit on requests a minute), once there has been an answer: somebody is
+//   watching a scan that is still going. As the first answer it stops at once: it is the state of
+//   things now, and there is a button to try again.
 // - After GIVE_UP_MS it stops and says so: the service fails an audit after 120 seconds, so an
 //   audit still running long after that will not finish while the page waits. A check scans up to
 //   five pages one after another, each with its own 120 seconds and its own wait in the queue, so
@@ -24,6 +28,8 @@ export const GIVE_UP_MS = 10 * 60 * 1000;
 export const CHECK_GIVE_UP_MS = 20 * 60 * 1000;
 /** How long one status request may take before it counts as the network failing. */
 export const REQUEST_DEADLINE_MS = 30 * 1000;
+/** The longest wait a limit may ask for that is waited out: the one on requests is by the minute. */
+const MAX_LIMIT_WAIT_MS = 60 * 1000;
 
 export type PollUpdate = AuditResult | { kind: "gave-up" };
 export type CheckPollUpdate = CheckResult | { kind: "gave-up" };
@@ -58,6 +64,22 @@ export function isFinal(result: AuditResult): boolean {
 export function isCheckFinal(result: CheckResult): boolean {
   if (result.kind !== "check") return result.kind !== "unreachable";
   return result.check.status === "done";
+}
+
+/** The least wait before asking again after trouble that may soon be over, or null when `result` isn't that. */
+function troubleWait(result: AuditResult | CheckResult): number | null {
+  switch (result.kind) {
+    case "unavailable":
+      return 0;
+    case "unexpected":
+      return result.status >= 500 ? 0 : null;
+    case "rate-limited": {
+      const wait = (result.retryAfterSeconds ?? 0) * 1000;
+      return wait <= MAX_LIMIT_WAIT_MS ? wait : null;
+    }
+    default:
+      return null;
+  }
 }
 
 /**
@@ -104,14 +126,17 @@ interface Rules<R> {
   unreachable: R;
 }
 
-function poll<R extends { kind: string }>({ load, onUpdate, clock = realClock }: PollOptions<R>, rules: Rules<R>) {
+function poll<R extends AuditResult | CheckResult>(
+  { load, onUpdate, clock = realClock }: PollOptions<R>,
+  rules: Rules<R>,
+) {
   const started = clock.now();
   const controller = new AbortController();
   let stopped = false;
   let timer: unknown = null;
   let delay = FIRST_DELAY_MS;
   let lastKey: string | null = null;
-  let networkFailures = 0;
+  let failures = 0;
 
   function stop() {
     if (stopped) return;
@@ -159,17 +184,18 @@ function poll<R extends { kind: string }>({ load, onUpdate, clock = realClock }:
     const result = await ask();
     // An answer that arrives after stop (the page was left) is dropped.
     if (stopped) return;
-    if (result.kind === "unreachable") {
-      networkFailures += 1;
-      if (networkFailures >= MAX_NETWORK_FAILURES) {
+    const wait = result.kind === "unreachable" ? 0 : lastKey === null ? null : troubleWait(result);
+    if (wait !== null) {
+      failures += 1;
+      if (failures >= MAX_NETWORK_FAILURES) {
         onUpdate(result);
         stop();
         return;
       }
-      schedule(NETWORK_RETRY_MS * 2 ** (networkFailures - 1));
+      schedule(Math.max(wait, NETWORK_RETRY_MS * 2 ** (failures - 1)));
       return;
     }
-    networkFailures = 0;
+    failures = 0;
     onUpdate(result);
     if (rules.final(result)) {
       stop();

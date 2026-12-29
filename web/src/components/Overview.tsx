@@ -354,8 +354,9 @@ function ProblemCell({ failed, toCheck }: ProblemRow["cells"][number]) {
 
 function Conditions({ report }: { report: Report }) {
   const c = report.conditions;
+  const stopped = report.limitations.find((l) => l.kind === "stopped-request");
   const notInside = [
-    ...report.limitations.map((l) => limitationText(l.kind, l.count)),
+    ...report.limitations.filter((l) => l !== stopped).map(limitationText),
     ...(report.axe !== null && report.axe.framesNotChecked > 0
       ? [
           `${plural(report.axe.framesNotChecked, "frame", "frames")} axe-core couldn't reach, so their content wasn't checked against its rules.`,
@@ -407,6 +408,12 @@ function Conditions({ report }: { report: Report }) {
             <SettledText settled={c.settled} />
           </dd>
         </div>
+        {stopped !== undefined && (
+          <div>
+            <dt>Not loaded</dt>
+            <dd>{limitationText(stopped)}</dd>
+          </div>
+        )}
         <div>
           <dt>Not looked inside</dt>
           <dd>

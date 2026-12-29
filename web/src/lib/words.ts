@@ -3,9 +3,10 @@
 // this folder for them.
 import { OPAQUE, colourName, parseHexColour } from "./colour";
 import { REPORT_KEPT_DAYS } from "./privacy";
-import type { Check, CheckAudit, FailureCode, RateLimit } from "./scan-api";
+import type { Check, CheckAudit, EarlierScan, FailureCode, RateLimit } from "./scan-api";
+import type { ScanClosed } from "./scan-status";
 import type { ReportTab } from "./url-state";
-import type { ContrastFinding, HumanReview, NotTested } from "./report";
+import type { ContrastFinding, HumanReview, Limitation, NotTested } from "./report";
 
 /**
  * A contrast ratio for display, as "6.10:1". Rounded down, never up (the schema's rule), so a
@@ -48,7 +49,12 @@ export function formatScanDate(iso: string): string {
   }
   const hh = String(date.getUTCHours()).padStart(2, "0");
   const mm = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${hh}:${mm} UTC`;
+  return `${dayText(date)}, ${hh}:${mm} UTC`;
+}
+
+/** A date as "21 November 2026", in UTC. */
+function dayText(date: Date): string {
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 /**
@@ -93,8 +99,10 @@ export function colourWords(hex: string): string {
 /** Text cut to about `max` characters at a word boundary, with an ellipsis when cut. */
 export function truncate(text: string, max: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
+  // Spread gives whole characters: slicing the string could leave half an emoji at the end.
+  const characters = [...clean];
+  if (characters.length <= max) return clean;
+  const cut = characters.slice(0, max).join("");
   const space = cut.lastIndexOf(" ");
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
@@ -352,16 +360,34 @@ export function unavailableGroupFixReason(
     case "unreachable-by-colour":
       return "At least one of these can't reach this level with any text colour at its opacity: its background or opacity has to change.";
     case "no-single-colour":
-      return "No one colour works on every background here: some backgrounds are lighter than the text and some darker. Each item's own fix is listed under Findings.";
+      return "No one colour works on every background here: some backgrounds are lighter than the text and some darker. Each item's own fix is listed under Failed.";
     case "failed-verification":
-      return "A shared colour was computed, but it didn't reach the level on every item when WCAG Checker measured it again in the page, so it isn't shown. Each item's own fix is listed under Findings.";
+      return "A shared colour was computed, but it didn't reach the level on every item when WCAG Checker measured it again in the page, so it isn't shown. Each item's own fix is listed under Failed.";
   }
 }
 
-export function limitationText(kind: "shadow-root" | "frame", count: number): string {
-  return kind === "frame"
-    ? `${plural(count, "frame", "frames")} (iframe or frame): the text inside wasn't measured.`
-    : `${plural(count, "element", "elements")} with a shadow root: the text inside wasn't measured.`;
+/** A finding's text in quotes, or "(no text)". */
+export function quoted(text: string): string {
+  return text.trim() === "" ? "(no text)" : `“${text.trim()}”`;
+}
+
+/** Shown where a screenshot would be, when the browser couldn't load it (components/useImageFailed.ts). */
+export const SCREENSHOT_NOT_LOADED = "The screenshot couldn’t be loaded. Reload the page to try again.";
+
+/** One thing the scan went without, as a sentence. */
+export function limitationText({ kind, count }: Limitation): string {
+  switch (kind) {
+    case "frame":
+      return `${plural(count, "frame", "frames")} (iframe or frame): the text inside wasn't measured.`;
+    case "shadow-root":
+      return `${plural(count, "element", "elements")} with a shadow root: the text inside wasn't measured.`;
+    case "stopped-request":
+      return (
+        `The page asked for ${plural(count, "file or connection", "files or connections")} the scanner doesn't allow: ` +
+        `too big, too many, or somewhere a scan never goes. The page was measured without ` +
+        `${count === 1 ? "it" : "them"}, so it may look different to you.`
+      );
+  }
 }
 
 /** "level AA", or "levels A, AA and AAA". */
@@ -501,13 +527,53 @@ const RATE_LIMITED: Record<RateLimit, string> = {
 /** The scan box's answer to a 429: which limit, and how long to wait from its Retry-After. */
 export function rateLimitedText(seconds: number | null, limit: RateLimit = "address"): string {
   // With no Retry-After, a daily limit lasts until tomorrow; the others a few minutes.
-  let wait = limit === "site" || limit === "daily" ? "tomorrow" : "in a few minutes";
-  if (seconds !== null) {
-    if (seconds <= 90) wait = `in ${plural(Math.max(1, seconds), "second", "seconds")}`;
-    else if (seconds <= 90 * 60) wait = `in ${plural(Math.ceil(seconds / 60), "minute", "minutes")}`;
-    else wait = `in ${plural(Math.ceil(seconds / 3600), "hour", "hours")}`;
+  const unknown = limit === "site" || limit === "daily" ? "tomorrow" : "in a few minutes";
+  return `${RATE_LIMITED[limit]} Try again ${seconds === null ? unknown : waitText(seconds)}.`;
+}
+
+/** A wait of this many seconds, rounded up: "in 30 seconds", "in 48 minutes", "in 2 hours". */
+function waitText(seconds: number): string {
+  if (seconds <= 90) return `in ${plural(Math.max(1, Math.ceil(seconds)), "second", "seconds")}`;
+  if (seconds <= 90 * 60) return `in ${plural(Math.ceil(seconds / 60), "minute", "minutes")}`;
+  return `in ${plural(Math.ceil(seconds / 3600), "hour", "hours")}`;
+}
+
+/**
+ * The answer to a scan of an address already scanned in the last hour (probe.api.cache-window): no
+ * new scan starts, so it says how old the one it has is and when a new one can start. `shown` is
+ * true where that scan's report is the page the person is on; otherwise `link` is the words of the
+ * link to it, between `before` and `after`.
+ */
+export function earlierScanText(
+  { ageSeconds, scanAgainSeconds }: EarlierScan,
+  what: "scan" | "check",
+  shown: boolean,
+): { before: string; link: string | null; after: string } {
+  const age =
+    ageSeconds === null
+      ? "in the last hour"
+      : ageSeconds < 60
+        ? "less than a minute ago"
+        : `${plural(Math.floor(ageSeconds / 60), "minute", "minutes")} ago`;
+  const wait = scanAgainSeconds === null ? "later" : waitText(scanAgainSeconds);
+  if (shown) {
+    return {
+      before: `No new scan was started. This page was scanned ${age}, and this is that scan’s report. WCAG Checker scans the same address at most once an hour, so scan it again ${wait}.`,
+      link: null,
+      after: "",
+    };
   }
-  return `${RATE_LIMITED[limit]} Try again ${wait}.`;
+  return what === "scan"
+    ? {
+        before: `This page was scanned ${age}, and WCAG Checker scans the same address at most once an hour.`,
+        link: "See that scan’s report",
+        after: `, or scan it again ${wait}.`,
+      }
+    : {
+        before: `This address was checked ${age}, and WCAG Checker checks the same address at most once an hour.`,
+        link: "See that check",
+        after: `, or check it again ${wait}.`,
+      };
 }
 
 /** The scan box's answer when the bot check (lib/turnstile.ts) refused a scan with no message. */
@@ -518,27 +584,52 @@ export const BOT_CHECK_FAILED =
 export const INVALID_PAGES =
   "The scanner didn't accept the number of pages to check. Untick “Also check up to 4 more pages” to scan this page alone.";
 
-/** The scan box's answer to a 400 that came without a message of its own. */
-export function refusedText(code: "invalid-url" | "blocked-address"): string {
-  return code === "blocked-address"
-    ? "That address leads to a private network or to the scanner's own computer, which the scanner never visits."
-    : "That isn't an address WCAG Checker can scan. Enter the address of a web page, starting with https://.";
+/** Why an address was refused, when the scanner's answer had no words for the person who typed it. */
+const REFUSED = {
+  "invalid-url":
+    "That isn't an address WCAG Checker can scan. Enter the address of a web page, starting with https://.",
+  "blocked-address":
+    "That address leads to a private network or to the scanner's own computer, which the scanner never visits.",
+  "too-long": "That address is too long for WCAG Checker to scan.",
+};
+
+export function refusedText(code: keyof typeof REFUSED): string {
+  return REFUSED[code];
 }
 
 /**
  * The footer's privacy line (components/SiteFooter.tsx): what the site sends where. With the bot
- * check on (lib/turnstile.ts), the scan buttons load Cloudflare's script, so "no third-party
- * requests" would no longer be true there.
+ * check on (lib/turnstile.ts), using the scan form loads Cloudflare's script, before a scan is
+ * started, so "no third-party requests" would no longer be true there.
  */
 export function privacyText(scanOn: boolean, botCheckOn: boolean): string {
   const stays = "the prompt for your agent is made here in your browser.";
   if (!scanOn) return `No analytics or third-party requests, and ${stays}`;
   const scan = "A hosted scan sends WCAG Checker's scanner only the address you type.";
   if (!botCheckOn) return `No analytics or third-party requests, and ${stays} ${scan}`;
-  return `No analytics, and ${stays} ${scan} Where you can start a scan, Cloudflare Turnstile checks that a person is scanning.`;
+  return `No analytics, and ${stays} ${scan} Once you use the scan form or scan again, Cloudflare Turnstile checks that a person is scanning.`;
 }
 
-export const SCAN_UNREACHABLE = "WCAG Checker's scanner can't be reached right now.";
+/**
+ * Nothing answered. The browser can't tell the scanner being down from the person's own connection
+ * dropping, nor say how long either will last, so this promises no time: in December 2026 it said
+ * "a few minutes" through an outage of days.
+ */
+export const SCAN_UNREACHABLE =
+  "WCAG Checker's scanner can't be reached right now. Check your connection and try again. If that doesn't help, the scanner is down, so try again later.";
+
+/**
+ * What the site says while the scanner is closed for days (lib/scan-status.ts), before the link to
+ * the example report. `what` is what can't be done here.
+ */
+export function scanClosedText({ until }: ScanClosed, what: "scan" | "saved"): string {
+  const closed = "Scanning is closed for now because of a problem on WCAG Checker's side";
+  const back =
+    until === null
+      ? "It will open again once that is fixed."
+      : `It should open again around ${dayText(new Date(until))}.`;
+  return what === "scan" ? `${closed}. ${back}` : `${closed}, so saved reports can’t be shown either. ${back}`;
+}
 
 /** The scanner answered that it can't work: its fault, and it may last, so no "in a few minutes". */
 export const SCAN_NOT_STARTED_UNAVAILABLE =
@@ -549,6 +640,29 @@ export const SCAN_UNAVAILABLE = {
   heading: "Scans are unavailable",
   text: "Scans and their reports can’t be shown right now because of a problem on WCAG Checker's side. Try again later. Meanwhile you can",
 } as const;
+
+/** A scan's or a check's page when the scanner won't send it for now, because too much has been asked for. */
+export const VIEW_LIMITED_HEADING = "Too many requests for now";
+
+/** Which limit that was and how long to wait, before the link to the example report. */
+export function viewLimitedText(seconds: number | null, limit: RateLimit): string {
+  const [why, wait] = viewLimit(seconds, limit);
+  return `${why} Try again ${wait}. Meanwhile you can`;
+}
+
+/** The same in a finished check's row, for a page whose report the scanner won't send for now. */
+export function pageLimitedText(seconds: number | null, limit: RateLimit): string {
+  const [why, wait] = viewLimit(seconds, limit);
+  return `${why} Reload this page ${wait}.`;
+}
+
+function viewLimit(seconds: number | null, limit: RateLimit): [why: string, wait: string] {
+  const why =
+    limit === "busy"
+      ? "WCAG Checker has sent as many reports as it can for now."
+      : "Your address has asked WCAG Checker for too much in a short time.";
+  return [why, seconds === null ? "in a few minutes" : waitText(seconds)];
+}
 
 // --- A check of several pages (components/ScanBox.tsx, components/CheckPage.tsx) ---
 
@@ -644,7 +758,7 @@ export function checkFixPagesText(on: number, of: number): string {
 
 /** Why a page that finished can't be shown in the check's overview (lib/check.ts). */
 export const CHECK_PAGE_UNREADABLE = {
-  fetch: "Its report couldn’t be fetched from the scanner.",
+  fetch: "Its report couldn’t be fetched from the scanner. Reload this page to try again.",
   unfinished: "Its scan didn’t finish.",
 } as const;
 
@@ -655,7 +769,7 @@ export const CHECK_PAGE_UNREADABLE = {
 export const SCAN_NOTICE = "An automated scan can't show a page is accessible. It shows what was measured.";
 
 /** How a check's page ended when it didn't end in an overview, as its heading says it. */
-export type CheckEnd = "not-found" | "unreachable" | "unavailable" | "gave-up" | "unexpected";
+export type CheckEnd = "not-found" | "unreachable" | "unavailable" | "rate-limited" | "gave-up" | "unexpected";
 
 /** The check's page's headings (components/CheckPage.tsx): while it runs, and each way it can end without an overview. */
 export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
@@ -664,6 +778,7 @@ export const CHECK_HEADINGS: Record<"running" | "no-id" | CheckEnd, string> = {
   "not-found": "No check with this id",
   unreachable: "The scanner can’t be reached",
   unavailable: SCAN_UNAVAILABLE.heading,
+  "rate-limited": VIEW_LIMITED_HEADING,
   "gave-up": "The check is taking longer than it should",
   unexpected: "The scanner’s answer couldn’t be read",
 };
@@ -690,7 +805,8 @@ export function checkHeadline(
 /** What the check's live region says before the first answer, while the reports come, and when done. */
 export const CHECK_LIVE = {
   waiting: "Asking the scanner how the check is going.",
-  fetching: "Every page is finished. Fetching their reports.",
+  // One line on a phone, as every message before it is: a second moved the page's list down.
+  fetching: "Fetching each page’s report.",
   done: "The check is done. The overview is below.",
 } as const;
 
@@ -720,7 +836,7 @@ export const CHECK_SENTENCES = {
     after: ".",
   },
   unreachable: {
-    before: `${SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can`,
+    before: `${SCAN_UNREACHABLE} Meanwhile you can`,
     link: "see an example report",
     after: ".",
   },

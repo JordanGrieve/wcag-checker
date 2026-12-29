@@ -14,12 +14,12 @@
  * so a header inside an article is not taken for the page's banner, and a heading's text is the
  * name a screen reader reads (a picture's alt text included).
  *
- * selectorFor, htmlOf and isShown are probes/shared.js's, passed in as `shared`.
+ * selectorFor, cut, htmlOf and isShown are probes/shared.js's, passed in as `shared`.
  */
 (shared) => {
   'use strict';
 
-  const { selectorFor, htmlOf, isShown } = shared;
+  const { selectorFor, cut, htmlOf, isShown } = shared;
   const TEXT_SAMPLE_LENGTH = 120;
   /** The most blocks outside landmarks one read lists. */
   const MAX_OUTSIDE = 10;
@@ -37,8 +37,7 @@
   const NAMED_ONLY = new Set(['form', 'region']);
 
   function sample(text) {
-    const flat = text.replace(/\s+/g, ' ').trim();
-    return flat.length > TEXT_SAMPLE_LENGTH ? flat.slice(0, TEXT_SAMPLE_LENGTH) + '…' : flat;
+    return cut(text.replace(/\s+/g, ' ').trim(), TEXT_SAMPLE_LENGTH);
   }
 
   function headingLevel(element) {

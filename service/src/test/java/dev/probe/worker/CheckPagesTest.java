@@ -137,8 +137,10 @@ class CheckPagesTest {
 
     @Test
     void anAddressJavaCannotReadFallsBackToTheOneScanned() {
-        // Chromium leaves | and { unescaped in a query; URI refuses them.
-        assertThat(CheckPages.startOf("https://example.com/list?q=a|b&t={x}", SCANNED)).isEqualTo(SCANNED);
+        // Chromium leaves | and { as they are in a query, so those are read.
+        assertThat(CheckPages.startOf("https://example.com/list?q=a|b&t={x}", SCANNED))
+                .isEqualTo(URI.create("https://example.com/list?q=a%7Cb&t=%7Bx%7D"));
+        assertThat(CheckPages.startOf("https://exa mple.com/", SCANNED)).isEqualTo(SCANNED);
         assertThat(CheckPages.startOf("about:blank", SCANNED)).isEqualTo(SCANNED);
         assertThat(CheckPages.startOf("data:text/html,hi", SCANNED)).isEqualTo(SCANNED);
         assertThat(CheckPages.startOf(null, SCANNED)).isEqualTo(SCANNED);

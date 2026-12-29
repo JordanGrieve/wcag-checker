@@ -22,6 +22,7 @@ import dev.probe.audit.AuditReport.Settled;
 import dev.probe.audit.AuditReport.UnavailableFix;
 import dev.probe.audit.AuditReport.UnavailableReason;
 import dev.probe.audit.AuditReport.Limitation;
+import dev.probe.audit.AuditReport.LimitationKind;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -292,14 +293,19 @@ public final class MarkdownSummary {
     }
 
     private static void limitations(List<String> lines, List<Limitation> limitations) {
-        if (limitations.isEmpty()) {
-            return;
-        }
         List<String> parts = limitations.stream()
+                .filter(l -> l.kind() != LimitationKind.STOPPED_REQUEST)
                 .map(l -> plural(l.count(), jsonName(l.kind()).replace('-', ' ')))
                 .toList();
-        lines.add("");
-        lines.add("Not looked inside: " + String.join(", ", parts) + ".");
+        if (!parts.isEmpty()) {
+            lines.add("");
+            lines.add("Not looked inside: " + String.join(", ", parts) + ".");
+        }
+        limitations.stream().filter(l -> l.kind() == LimitationKind.STOPPED_REQUEST).forEach(l -> {
+            lines.add("");
+            lines.add("Not loaded: " + plural(l.count(), "request")
+                    + " of the page stopped by the scanner's rules and limits. The page may look different with them.");
+        });
     }
 
     /**

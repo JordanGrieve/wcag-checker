@@ -31,6 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -249,7 +250,8 @@ class MultiPageCheckTest {
         CheckPages checkPages = new CheckPages(hangs, checks, guard, SITE_LIMIT, EVERYONE_LIMIT, 1000, Duration.ofHours(20));
         // Long enough for the page and the 30 seconds the read needs to start; then the deadline.
         Duration timeout = Duration.ofSeconds(45);
-        AuditWorker worker = new AuditWorker(jobs, guard, pageLoader, pageAudit, JSON, timeout, 1, false, checkPages);
+        AuditWorker worker = new AuditWorker(jobs, guard, pageLoader, pageAudit, JSON, timeout, 1, false, checkPages,
+                DataSize.ofMegabytes(10));
         AuditJobs.Submitted submitted = checks.insert(PageServer.url("/pages/titled.html"), 5);
 
         assertThat(worker.runNext()).isTrue();
@@ -287,6 +289,59 @@ class MultiPageCheckTest {
 
         assertThat(get("/v1/checks/" + recent.check()).get("status").asString()).isEqualTo("running");
         assertThat(get("/v1/checks/" + old.check()).get("status").asString()).isEqualTo("done");
+    }
+
+    /** As a single audit does (ScanApiTest): the check's own age, not its last page's. */
+    @Test
+    void anEarlierCheckSaysHowOldItIs() throws Exception {
+        String body = "{\"url\": \"" + PageServer.url("/pages/titled.html?aged") + "\", \"pages\": 2}";
+        JsonNode first = JSON.readTree(post(body).body());
+        assertThat(first.get("cached").isNull()).as("a new check").isTrue();
+        db.sql("UPDATE checks SET created_at = now() - interval '30 minutes' WHERE id = :id")
+                .param("id", UUID.fromString(first.get("check").asString())).update();
+
+        JsonNode again = JSON.readTree(post(body).body());
+
+        assertThat(again.get("check").asString()).isEqualTo(first.get("check").asString());
+        assertThat(again.at("/cached/ageSeconds").asLong()).isBetween(1800L, 1860L);
+    }
+
+    /**
+     * Asked for again, a check is as far along as all of its pages: the website shows a "done" one
+     * as a report from before, and one that is still going as a scan to watch.
+     */
+    @Test
+    void aCheckAskedForAgainIsDoneOnlyOnceAllItsPagesAre() throws Exception {
+        String url = PageServer.url("/pages/titled.html?again");
+        String body = "{\"url\": \"" + url + "\", \"pages\": 2}";
+        AuditJobs.Submitted check = checks.insert(url, 2);
+        assertThat(statusAskedAgain(body, check)).isEqualTo("queued");
+
+        db.sql("UPDATE audits SET status = 'done', finished_at = now() WHERE id = :id").param("id", check.id()).update();
+        assertThat(statusAskedAgain(body, check)).as("the others not looked for yet").isEqualTo("running");
+
+        db.sql("UPDATE checks SET found_in = 'sitemap' WHERE id = :id").param("id", check.check()).update();
+        UUID other = UUID.randomUUID();
+        db.sql("""
+                INSERT INTO audits (id, url, status, lease_until, lease_token, check_id, check_position)
+                VALUES (:id, 'https://example.com/other', 'running', now() + interval '10 minutes', gen_random_uuid(), :check, 1)
+                """).param("id", other).param("check", check.check()).update();
+        assertThat(statusAskedAgain(body, check)).as("the other page being scanned").isEqualTo("running");
+
+        db.sql("""
+                UPDATE audits SET status = 'failed', failure_code = 'timeout', lease_token = NULL, finished_at = now()
+                WHERE id = :id
+                """).param("id", other).update();
+        assertThat(statusAskedAgain(body, check)).as("every page finished").isEqualTo("done");
+    }
+
+    private String statusAskedAgain(String body, AuditJobs.Submitted check) throws Exception {
+        HttpResponse<String> answer = post(body);
+        assertThat(answer.statusCode()).isEqualTo(200);
+        JsonNode again = JSON.readTree(answer.body());
+        assertThat(again.get("id").asString()).isEqualTo(check.id().toString());
+        assertThat(again.get("check").asString()).isEqualTo(check.check().toString());
+        return again.get("status").asString();
     }
 
     @Test

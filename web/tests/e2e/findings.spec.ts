@@ -282,6 +282,19 @@ test.describe("finding detail", () => {
     await expect(opener(row(page, target))).toHaveAttribute("aria-expanded", "false");
   });
 
+  // Addresses that say more than the report would write itself: a newsletter's tag, a tab the filter implies.
+  for (const query of ["?tab=failed&utm_source=newsletter", "?tab=failed&owner=design"]) {
+    test(`opened at ${query}, goes back without loading the page again`, async ({ page }) => {
+      const target = fixtureJson("audit").failed[1]!;
+      await page.goto(`/example/audit/${query}#${findingAnchor(target)}`);
+      await expect(detailHeading(page)).toBeFocused();
+      await page.evaluate(() => document.documentElement.setAttribute("data-same-page", ""));
+      await page.getByRole("link", { name: "Back to Failed" }).click();
+      await expect(opener(row(page, target))).toBeFocused();
+      await expect(page.locator("html")).toHaveAttribute("data-same-page");
+    });
+  }
+
   test("closed over the Overview, with its row out of sight, gives focus to a heading that shows", async ({ page }) => {
     const report = fixtureJson("audit");
     await page.goto("/example/audit/");
@@ -409,6 +422,49 @@ test.describe("finding detail", () => {
     }
   });
 
+  test("promises a verified fix only when it has one", async ({ page }) => {
+    const failed = entriesFor(fixtureJson("audit")).filter((e) => e.item.kind === "contrast" && e.state === "failed");
+    const fixesOf = (e: (typeof failed)[number]) => (e.item.kind === "contrast" ? e.item.finding.fixes.length : 0);
+    for (const [fixes, words] of [
+      [0, "what’s wrong, the evidence."],
+      [1, "what’s wrong, the evidence and the verified fix."],
+      [2, "what’s wrong, the evidence and the verified fixes."],
+    ] as const) {
+      const entry = failed.find((e) => fixesOf(e) === fixes);
+      expect(entry, `a failure with ${fixes} fixes`).toBeDefined();
+      await page.goto(`/example/audit/#${entry!.anchor}`);
+      await expect(page.locator(".detail-side")).toContainText(`the page, the element, ${words}`);
+    }
+  });
+
+  // A rule's id ("focus-not-obscured") is for a developer to look up, not for a name read out.
+  test("names pictures, buttons and links by the element, never by a rule's id", async ({ page }) => {
+    const entries = entriesFor(fixtureJson("interaction")).filter((e) => e.item.kind === "rule");
+    const covered = entries.find((e) => e.item.kind === "rule" && e.item.finding.rule === "focus-not-obscured")!;
+    await page.goto(`/example/keyboard/#${covered.anchor}`);
+    const detail = page.locator("section.detail");
+    await expect(detail.getByRole("img")).toHaveAccessibleName(
+      "Screenshot of the page around link “Under the bar”, with the element outlined.",
+    );
+    await expect(
+      detail.getByRole("button", { name: "Copy as issue, link “Under the bar”", exact: true }),
+    ).toBeVisible();
+
+    // Those that couldn't be an ordinary word ("reflow" is one).
+    const rules = [...new Set(entries.map((e) => e.rule))].filter((rule) => rule.includes("-"));
+    expect(rules.length).toBeGreaterThan(5);
+    // Every list, opened or not, and the printout's copy of each finding.
+    const names = await page
+      .locator("article.report")
+      .evaluate((report) => [
+        ...Array.from(report.querySelectorAll("img"), (img) => img.alt),
+        ...Array.from(report.querySelectorAll("[aria-label]"), (el) => el.getAttribute("aria-label") ?? ""),
+        ...Array.from(report.querySelectorAll(".visually-hidden"), (el) => el.textContent),
+      ]);
+    expect(names.filter((name) => name.includes("“Under the bar”")).length).toBeGreaterThan(3);
+    expect(names.filter((name) => rules.some((rule) => name.includes(rule)))).toEqual([]);
+  });
+
   test("copies the finding as an issue and as Markdown", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const report = fixtureJson("audit");
@@ -480,7 +536,9 @@ test.describe("coverage", () => {
     const section = page.locator("#coverage");
     const choose = (group: string, name: RegExp | string) =>
       section.getByRole("group", { name: group, exact: true }).getByRole("button", { name }).click();
-    // Every principle open, so every criterion left in shows.
+    // Every principle open, so every criterion left in shows. They all are in the page's HTML, for
+    // a visitor without JavaScript, until its script starts and shuts all but the first.
+    await expect(section.locator(".accordion-button").last()).toHaveAttribute("aria-expanded", "false");
     for (const principle of await section.locator(".accordion-button").all()) {
       if ((await principle.getAttribute("aria-expanded")) === "false") await principle.click();
     }
@@ -540,13 +598,16 @@ test.describe("print", () => {
 
   test("prints the address of links to other sites after them", async ({ page }) => {
     await page.goto("/example/axe/");
+    // React takes the shut findings' own links out of the page as it starts: read after that.
+    await expect(page.locator("[data-starts-shut]")).toHaveCount(0);
     await page.emulateMedia({ media: "print" });
     const links = page.locator(".report a[href^='http']");
     expect(await links.count()).toBeGreaterThan(0);
     const after = await links.evaluateAll((all) =>
       all.map((a) => ({ href: a.getAttribute("href"), content: getComputedStyle(a, "::after").content })),
     );
-    for (const { href, content } of after) expect(content).toContain(`(${href})`);
+    // Chromium joins the pieces of the CSS content into one string; others give each in its quotes.
+    for (const { href, content } of after) expect(content.replaceAll('" "', "")).toContain(`(${href})`);
     await page.emulateMedia({ media: "screen" });
     expect(await links.first().evaluate((a) => getComputedStyle(a, "::after").content)).toBe("none");
   });

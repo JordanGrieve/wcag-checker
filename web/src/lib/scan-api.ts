@@ -1,8 +1,8 @@
 // The hosted scanner's API (FRONTEND-PLAN §5, "The API contract"), as the Java service answers
 // it (service/src/main/java/dev/probe/api/AuditController.java and ApiErrors.java). Its address
-// comes from NEXT_PUBLIC_PROBE_API at build time; until that is set the scan box says the hosted
-// scan is coming. Every answer is turned into a plain result here, so the components never read
-// status codes or guess at JSON.
+// comes from NEXT_PUBLIC_PROBE_API at build time (lib/scan-status.ts). Every answer is turned into
+// a plain result here, so the components never read status codes or guess at JSON.
+import { withDeadline } from "./deadline";
 import { isOneOf } from "./one-of";
 import { checkReport } from "./report";
 import type { ViewPage } from "./view-page";
@@ -92,21 +92,37 @@ export type CheckSource = (typeof CHECK_SOURCES)[number];
 /** One page of a check: the audit's progress without its report, which is at GET /v1/audits/{id}. */
 export type CheckAudit = Pick<Audit, "id" | "url" | "status" | "stage" | "failure">;
 
-export type CheckResult =
-  | { kind: "check"; check: Check }
+export type CheckResult = { kind: "check"; check: Check } | NoAnswer;
+
+/** What came back instead of the audit or check that was asked for. */
+export type NoAnswer =
   | { kind: "not-found" }
   | { kind: "unreachable" }
   /** The service is running but can't scan or show anything: its database is down (503). */
   | { kind: "unavailable" }
+  /** Too much has been asked for lately (429): by this address, or, when "busy", by everyone. */
+  | { kind: "rate-limited"; limit: RateLimit; retryAfterSeconds: number | null }
   | { kind: "unexpected"; status: number };
 
 /** The most pages one check may ask for, the address given included (the API refuses more with invalid-pages). */
 export const MAX_CHECK_PAGES = 5;
 
+/**
+ * The same address was scanned (or checked) in the last hour, so the answer is that scan, not a
+ * new one: how old it is, and how long until the address starts a new one. Null when the service
+ * doesn't say (one from before the field).
+ */
+export interface EarlierScan {
+  ageSeconds: number | null;
+  scanAgainSeconds: number | null;
+}
+
 export type SubmitResult =
   /** `check` is the check's id when several pages were asked for and the service started one. */
   | { kind: "started"; id: string; check: string | null }
-  | { kind: "refused"; code: "invalid-url" | "blocked-address"; message: string | null }
+  /** Nothing was started: a finished scan of the same address (`check`, when it is a check's). */
+  | { kind: "earlier"; id: string; check: string | null; earlier: EarlierScan }
+  | { kind: "refused"; code: "invalid-url" | "blocked-address" | "too-long"; message: string | null }
   /** The service refused the number of pages asked for (400 invalid-pages). */
   | { kind: "invalid-pages"; message: string | null }
   | { kind: "rate-limited"; limit: RateLimit; retryAfterSeconds: number | null }
@@ -116,13 +132,7 @@ export type SubmitResult =
   | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
 
-export type AuditResult =
-  | { kind: "audit"; audit: Audit }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  /** The service is running but can't scan or show anything: its database is down (503). */
-  | { kind: "unavailable" }
-  | { kind: "unexpected"; status: number };
+export type AuditResult = { kind: "audit"; audit: Audit } | NoAnswer;
 
 /**
  * What a person typed, as the address to send: trimmed, with https:// added when no scheme was
@@ -135,17 +145,37 @@ export function addressToScan(typed: string): string | null {
 }
 
 /**
+ * How long starting a scan may take before the scanner is said to be out of reach. Cloud Run gives
+ * the service 30 seconds and then answers for it (deploy/gcp/09-api-service.sh, --timeout), so
+ * past this nothing is coming.
+ */
+export const SUBMIT_DEADLINE_MS = 45_000;
+
+/**
  * POST /v1/audits, with the bot check's token when there is one (lib/turnstile.ts). `pages` above
  * 1 asks for a check of that many pages of the site; 1 sends no "pages" at all, so a single scan
  * is the same request it always was. Never throws: a network failure (or a CORS refusal, which
- * looks the same) is "unreachable".
+ * looks the same) is "unreachable", and so is a request dropped by aborting `signal` or one with
+ * no whole answer after SUBMIT_DEADLINE_MS.
  */
-export async function submitScan(
+export function submitScan(
   api: string,
   url: string,
   fetchFn: Fetch = fetch,
   turnstileToken: string | null = null,
   pages = 1,
+  signal?: AbortSignal,
+): Promise<SubmitResult> {
+  return withDeadline(SUBMIT_DEADLINE_MS, signal, (stop) => sendScan(api, url, fetchFn, turnstileToken, pages, stop));
+}
+
+async function sendScan(
+  api: string,
+  url: string,
+  fetchFn: Fetch,
+  turnstileToken: string | null,
+  pages: number,
+  signal: AbortSignal,
 ): Promise<SubmitResult> {
   const body: Record<string, unknown> = { url };
   if (turnstileToken !== null) body.turnstileToken = turnstileToken;
@@ -156,18 +186,35 @@ export async function submitScan(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
   } catch {
     return { kind: "unreachable" };
   }
   const answer = await jsonOrNull(response);
-  // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour.
+  // Aborted while its body was arriving: cut off, not an answer that can't be read.
+  if (signal.aborted) return { kind: "unreachable" };
+  // 202 queued a new audit; 200 is the same address scanned (or checked) in the last hour. One
+  // still going is as good as started: the person watches it. A finished one is a report from
+  // before, and is told apart so nobody takes it for a new one.
   if (response.status === 202 || response.status === 200) {
     const id = field(answer, "id");
-    const check = field(answer, "check");
-    return typeof id === "string" && id !== ""
-      ? { kind: "started", id, check: typeof check === "string" && check !== "" ? check : null }
-      : { kind: "unexpected", status: response.status };
+    if (typeof id !== "string" || id === "") return { kind: "unexpected", status: response.status };
+    const named = field(answer, "check");
+    const check = typeof named === "string" && named !== "" ? named : null;
+    if (response.status === 200 && field(answer, "status") === "done") {
+      const cached = field(answer, "cached");
+      return {
+        kind: "earlier",
+        id,
+        check,
+        earlier: {
+          ageSeconds: secondsOrNull(field(cached, "ageSeconds")),
+          scanAgainSeconds: secondsOrNull(field(cached, "scanAgainSeconds")),
+        },
+      };
+    }
+    return { kind: "started", id, check };
   }
   if (response.status === 400) {
     const message = field(answer, "message");
@@ -182,14 +229,9 @@ export async function submitScan(
       message: typeof message === "string" && message.trim() !== "" ? message : null,
     };
   }
-  if (response.status === 429) {
-    const limit = field(answer, "limit");
-    return {
-      kind: "rate-limited",
-      limit: isOneOf(limit, RATE_LIMITS) ? limit : "address",
-      retryAfterSeconds: retryAfterSeconds(response.headers.get("Retry-After"), Date.now()),
-    };
-  }
+  // More than the scanner reads: only the address can make the request that big.
+  if (response.status === 413) return { kind: "refused", code: "too-long", message: null };
+  if (response.status === 429) return rateLimited(response, answer);
   if (response.status === 403 && field(answer, "error") === "bot-check-failed") {
     const message = field(answer, "message");
     return { kind: "bot-check", message: typeof message === "string" && message.trim() !== "" ? message : null };
@@ -229,7 +271,7 @@ async function getJson(
   address: string,
   fetchFn: Fetch,
   signal: AbortSignal | undefined,
-): Promise<{ kind: "body"; body: unknown } | Exclude<AuditResult, { kind: "audit" }>> {
+): Promise<{ kind: "body"; body: unknown } | NoAnswer> {
   let response: Response;
   try {
     response = await fetchFn(address, { signal, headers: { Accept: "application/json" } });
@@ -239,8 +281,19 @@ async function getJson(
   if (response.status === 404) return { kind: "not-found" };
   const body = await jsonOrNull(response);
   if (isUnavailable(response.status, body)) return { kind: "unavailable" };
+  if (response.status === 429) return rateLimited(response, body);
   if (response.status !== 200) return { kind: "unexpected", status: response.status };
   return { kind: "body", body };
+}
+
+/** A 429, whatever was asked for: which limit, and how long until it lets this through. */
+function rateLimited(response: Response, answer: unknown) {
+  const limit = field(answer, "limit");
+  return {
+    kind: "rate-limited",
+    limit: isOneOf(limit, RATE_LIMITS) ? limit : "address",
+    retryAfterSeconds: retryAfterSeconds(response.headers.get("Retry-After"), Date.now()),
+  } as const;
 }
 
 /** The service's own 503, told from one its host sends for it (which has no such body). */
@@ -391,6 +444,10 @@ export function retryAfterSeconds(header: string | null, now: number): number | 
   const date = Date.parse(trimmed);
   if (Number.isNaN(date)) return null;
   return Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+function secondsOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 async function jsonOrNull(response: Response): Promise<unknown> {

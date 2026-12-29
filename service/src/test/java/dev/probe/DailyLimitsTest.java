@@ -158,18 +158,18 @@ class DailyLimitsTest {
     }
 
     /**
-     * The table holds hour and day windows together. A short window's clean-up must not delete
-     * today's or yesterday's daily counts, only ones long past.
+     * The table holds hour and day windows together. A short window's clean-up must not delete a
+     * daily count whose day may still be running, only ones that are over.
      */
     @Test
     void aShortWindowsCleanUpKeepsTheDailyCounts() {
-        db.sql("INSERT INTO rate_limits (client, window_start, count) VALUES ('yesterday', now() - interval '25 hours', 9)").update();
-        db.sql("INSERT INTO rate_limits (client, window_start, count) VALUES ('long-ago', now() - interval '3 days', 9)").update();
+        db.sql("INSERT INTO rate_limits (client, window_start, count) VALUES ('today', now() - interval '23 hours', 9)").update();
+        db.sql("INSERT INTO rate_limits (client, window_start, count) VALUES ('over', now() - interval '25 hours', 9)").update();
 
         assertThat(rateLimits.take("someone-new", 3, Duration.ofMinutes(1))).isEmpty();
 
         assertThat(db.sql("SELECT client FROM rate_limits ORDER BY client").query(String.class).list())
-                .containsExactly("someone-new", "yesterday");
+                .containsExactly("someone-new", "today");
     }
 
     /**

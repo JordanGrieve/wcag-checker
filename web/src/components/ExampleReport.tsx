@@ -2,7 +2,7 @@
 
 // One bundled example report (lib/example.ts, read when the site is built): under its
 // introduction on /example/ itself (design B), or on its own on /example/<name>/.
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { useRef } from "react";
 import type { ViewPage } from "@/lib/view-page";
 import { ExampleIntro } from "./ExampleIntro";
@@ -19,7 +19,7 @@ export function ExampleReport({ page, intro = false }: Props) {
   const reportHeading = useRef<HTMLHeadingElement>(null);
   // The filters, tab and open finding come from the address (lib/url-state.ts).
   const { view, fragment, changeView, hrefFor } = useViewState();
-  const scanOn = scanApiBase(process.env.NEXT_PUBLIC_PROBE_API) !== null;
+  const scanOn = SCAN_API !== null;
   return (
     <div className={intro ? undefined : "example-alone"}>
       {intro && <ExampleIntro scanOn={scanOn} />}

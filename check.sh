@@ -15,25 +15,27 @@
 # Needs: Node 22+ (repo, web); `npm ci` in web/ (web, web-build); Python 3 (deploy); JDK 25 as
 # JAVA_HOME or first on PATH (service, audit); Docker running (service: Testcontainers starts
 # Postgres); Chromium for each Playwright (web-build: `npx playwright install chromium` in web/;
-# service and audit: the Java one, see .claude/skills/project-structure "Commands").
-# One run of web-build or audit per machine at a time: they use fixed ports (3100, 3101, 3199,
-# 8000, 8001), so two worktrees checking at once collide.
+# service and audit: the Java one, see .claude/skills/project-structure "Commands"); Firefox and
+# WebKit (other-browsers: `npx playwright install firefox webkit` in web/).
+# One run of web-build, other-browsers or audit per machine at a time: they use fixed ports (3100,
+# 3101, 3199, 8000, 8001), so two worktrees checking at once collide.
 # shellcheck disable=SC2329 # the area_* functions are called by name, as "$fn", in Run below
 set -uo pipefail
 
 # The areas, in the order a full run takes them. check-repo.mjs reads this line, so the areas
 # ENGINEERING.md names are held to it.
-AREAS=(repo deploy web web-build service audit)
+AREAS=(repo deploy web web-build other-browsers service audit)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT" || exit 2
 
 describe() {
   case "$1" in
-    repo) echo "ENGINEERING.md's paths and commands exist, agent files point at it, the PR template's checklist matches, content/ and schema/ JSON parses, workflows pinned, with no key written twice and the triggers and job names branch protection needs, shell scripts parse and pass shellcheck, actionlint on the workflows" ;;
-    deploy) echo "the cost stop's tests and ruff, every deploy script parses, none calls the health check that wakes the database, every JSON file under deploy/ parses" ;;
+    repo) echo "ENGINEERING.md's paths and commands exist, agent files point at it, the PR template's checklist matches, content/ and schema/ JSON parses, workflows pinned, with no key written twice and the triggers and job names branch protection needs, the URL guard's and the egress proxy's refused addresses match, shell scripts parse and pass shellcheck, actionlint on the workflows" ;;
+    deploy) echo "the cost stop's tests and ruff, reopening the API after a stop, every deploy script parses, none calls the health check that wakes the database, every JSON file under deploy/ parses" ;;
     web) echo "web/: npm run check (Prettier, ESLint + jsx-a11y, Stylelint tokens, suppressions, typecheck, Vitest with coverage floors); probes/: ESLint and Prettier" ;;
     web-build) echo "web/: npm audit of shipped deps, both static builds, Playwright browser tests (as web.yml)" ;;
+    other-browsers) echo "web/: what a visitor does, in Firefox and WebKit, on the builds web-build made (as other-browsers.yml)" ;;
     service) echo "service/: ./mvnw -B verify (javac -Werror, every JUnit test incl. Testcontainers Postgres and real Chromium, the jar)" ;;
     audit) echo "Probe scans its own built site at AAA (.github/scripts/self-audit.sh, as web.yml)" ;;
   esac
@@ -88,6 +90,22 @@ require_jdk25() {
 
 require_web_modules() {
   [ -d web/node_modules ] || fail "web/node_modules is missing: run 'npm ci' in web/ first"
+}
+
+# A test or scan of an old build would pass or fail for the wrong code, so a build older than what
+# it is built from is refused rather than used. web/src/generated/ is left out: every build
+# regenerates it (`npm run types`), so build:scan's run always leaves it newer than out/.
+require_fresh_builds() {
+  local build newer
+  for build in web/out web/out-scan; do
+    if [ ! -f "$build/index.html" ]; then
+      fail "$build is missing: run './check.sh web-build' first" || return 1
+    fi
+    newer="$(find web/src web/public schema -path web/src/generated -prune -o -type f -newer "$build/index.html" -print -quit)"
+    if [ -n "$newer" ]; then
+      fail "$build is older than $newer: run './check.sh web-build' first" || return 1
+    fi
+  done
 }
 
 # Every shell script parses. Cheap, and it catches the class of break no linter here reads.
@@ -217,6 +235,7 @@ area_deploy() {
   done
   # Wider than deploy-checks.yml's list: the container's entrypoint and the proof's helper too.
   parse_shell deploy/gcp/*.sh deploy/local/*.sh deploy/local/proof/*.sh deploy/vercel/*.sh deploy/container/*.sh || return 1
+  bash deploy/gcp/test-reopen.sh || return 1
   # A token as a command's argument shows in the process list to anyone on the machine
   # (ENGINEERING.md §8). Pass it on stdin instead: printf 'Authorization: Bearer %s\n' "$token" | curl -H @-
   local leak
@@ -263,6 +282,13 @@ area_web_build() {
   (cd web && npm audit --omit=dev --audit-level=high && npm run build && npm run build:scan && CI=1 npx playwright test)
 }
 
+# Builds nothing: it runs after web-build, or on builds as new as the site's code.
+area_other_browsers() {
+  require_web_modules || return 1
+  require_fresh_builds || return 1
+  (cd web && CI=1 npm run test:other-browsers)
+}
+
 area_service() {
   require_jdk25 || return 1
   docker info > /dev/null 2>&1 || fail "Docker must be running: the scanner's tests start Postgres with Testcontainers" || return 1
@@ -282,19 +308,7 @@ area_service_compile() {
 area_audit() {
   require_jdk25 || return 1
   require_web_modules || return 1
-  # A scan of an old build would pass or fail for the wrong code, so a build older than what it is
-  # built from is refused here rather than scanned. web/src/generated/ is left out: every build
-  # regenerates it (`npm run types`), so build:scan's run always leaves it newer than out/.
-  local build newer
-  for build in web/out web/out-scan; do
-    if [ ! -f "$build/index.html" ]; then
-      fail "$build is missing: run './check.sh web-build' first" || return 1
-    fi
-    newer="$(find web/src web/public schema -path web/src/generated -prune -o -type f -newer "$build/index.html" -print -quit)"
-    if [ -n "$newer" ]; then
-      fail "$build is older than $newer: run './check.sh web-build' first" || return 1
-    fi
-  done
+  require_fresh_builds || return 1
   local jar
   jar="$(find service/target -maxdepth 1 -name 'probe-service-*.jar' ! -name '*-plain*' 2> /dev/null | sort | head -n 1)"
   if [ -z "$jar" ] || [ -n "$(find service/src/main service/pom.xml probes content -type f -newer "$jar" -print -quit)" ]; then
@@ -363,6 +377,11 @@ changed_areas() {
   local wanted=(repo)
   grep -qE '^(deploy/|\.github/workflows/deploy-checks\.yml)' <<< "$files" && wanted+=(deploy)
   grep -qE '^(web/|schema/|\.github/scripts/|\.github/workflows/web\.yml)' <<< "$files" && wanted+=(web web-build)
+  if grep -qE '^(web/|\.github/workflows/other-browsers\.yml)' <<< "$files"; then
+    # It tests the builds web-build makes.
+    if [[ " ${wanted[*]} " != *" web-build "* ]]; then wanted+=(web-build); fi
+    wanted+=(other-browsers)
+  fi
   # The probes' ESLint and Prettier run in the web area, with the website's tools.
   if grep -qE '^probes/' <<< "$files" && [[ " ${wanted[*]} " != *" web "* ]]; then wanted+=(web); fi
   grep -qE '^(service/|probes/|schema/|content/|web/fixtures/|\.github/workflows/ci\.yml)' <<< "$files" && wanted+=(service)
@@ -385,7 +404,7 @@ selected=()
 quick=0
 case "${1:-}" in
   --list)
-    for area in "${AREAS[@]}"; do printf '%-10s %s\n' "$area" "$(describe "$area")"; done
+    for area in "${AREAS[@]}"; do printf '%-14s %s\n' "$area" "$(describe "$area")"; done
     exit 0
     ;;
   --quick)

@@ -3,18 +3,18 @@
   "ignoreCommand": "[ \"$VERCEL_ENV\" != production ] || git diff --quiet HEAD^ HEAD -- .",
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/:path(.*)",
       "has": [
         {
           "type": "host",
           "value": "probe-viewer.vercel.app"
         }
       ],
-      "destination": "https://www.wcagchecker.dev/:path*",
+      "destination": "https://www.wcagchecker.dev/:path",
       "permanent": true
     },
     {
-      "source": "/view/:path*",
+      "source": "/view(/.*)?",
       "destination": "/",
       "permanent": true
     }

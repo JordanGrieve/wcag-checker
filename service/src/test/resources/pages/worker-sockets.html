@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A worker that opens WebSockets</title>
+</head>
+<body>
+  <h1>A worker that opens WebSockets</h1>
+  <p>As it loads, this page starts a dedicated worker that opens 20 WebSockets at once to this server.</p>
+  <script>
+    const source = `for (let i = 0; i < 20; i++) new WebSocket('ws://${location.host}/hit?tag=worker-sockets&i=' + i);`;
+    new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  </script>
+</body>
+</html>

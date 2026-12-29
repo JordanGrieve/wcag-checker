@@ -1,5 +1,6 @@
 package dev.probe.api;
 
+import com.fasterxml.jackson.annotation.JsonRawValue;
 import dev.probe.guard.UrlGuard;
 import dev.probe.jobs.AuditJobs;
 import dev.probe.jobs.Checks;
@@ -10,7 +11,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The scanner's HTTP API, exactly as FRONTEND-PLAN.md §5 "The API contract" describes it.
@@ -47,7 +46,6 @@ class AuditController {
     private final RateLimiter rateLimiter;
     private final BotCheck botCheck;
     private final ClientAddress clientAddress;
-    private final JsonMapper json;
     private final int maxQueued;
     private final String screenshotCaching;
 
@@ -56,7 +54,7 @@ class AuditController {
      *     screenshots that long, since they never change
      */
     AuditController(UrlGuard guard, AuditJobs jobs, Checks checks, WorkerLauncher launcher, RateLimiter rateLimiter,
-            BotCheck botCheck, ClientAddress clientAddress, JsonMapper json,
+            BotCheck botCheck, ClientAddress clientAddress,
             @Value("${probe.api.max-queued}") int maxQueued, @Value("${probe.retention}") Duration retention) {
         this.guard = guard;
         this.jobs = jobs;
@@ -65,7 +63,6 @@ class AuditController {
         this.rateLimiter = rateLimiter;
         this.botCheck = botCheck;
         this.clientAddress = clientAddress;
-        this.json = json;
         this.maxQueued = maxQueued;
         this.screenshotCaching = "private, max-age=" + retention.toSeconds() + ", immutable";
     }
@@ -84,8 +81,10 @@ class AuditController {
     /**
      * Queues an audit (202), or answers with the audit of the same URL from the last hour
      * (200), so a refresh, a second click or the same page asked for again never starts
-     * another browser. {@code required = false} lets a missing body reach the check below and
-     * get the contract's invalid-url answer instead of Spring's own error.
+     * another browser. That answer says how old the audit is and when a new one can start
+     * ({@link AuditJobs.Cached}), so nobody takes an old report for a new one.
+     * {@code required = false} lets a missing body reach the check below and get the contract's
+     * invalid-url answer instead of Spring's own error.
      *
      * <p>The steps are ordered by cost, cheapest first, and each is paid for before the next:
      * <ol>
@@ -129,7 +128,7 @@ class AuditController {
         refuseIf(rateLimiter.forTheMonth(), MONTH_USED_UP);
         // A check's other pages are counted against the site's and everyone's limits when its
         // first page's worker queues them (jobs.Checks), as each is known only then.
-        AuditJobs.Submitted queued = pages == 1 ? new AuditJobs.Submitted(jobs.insert(url.toString()), "queued", null)
+        AuditJobs.Submitted queued = pages == 1 ? new AuditJobs.Submitted(jobs.insert(url.toString()), "queued", null, null)
                 : checks.insert(url.toString(), pages);
         launcher.launch();
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(queued);
@@ -169,10 +168,11 @@ class AuditController {
     /**
      * The GET body. Every field is always present; the ones that do not apply yet are null.
      * {@code reflowScreenshot} is the reflow check's image, 320 pixels wide: null for an audit
-     * from before the check.
+     * from before the check. {@code report} is the stored JSON, put in the answer as it is: read
+     * into objects first, a big one took many times its size in memory.
      */
     record AuditView(UUID id, String url, String status, String stage, Instant createdAt, Instant finishedAt,
-            Failure failure, JsonNode report, String screenshot, String reflowScreenshot) {}
+            Failure failure, @JsonRawValue String report, String screenshot, String reflowScreenshot) {}
 
     record Failure(String code, String message) {}
 
@@ -184,10 +184,15 @@ class AuditController {
     static final Duration STILL_QUEUED = Duration.ofSeconds(30);
 
     @GetMapping("/v1/audits/{id}")
-    AuditView get(@PathVariable String id) {
+    AuditView get(@PathVariable String id, HttpServletRequest request) {
         AuditJobs.Audit audit = jobs.find(parseId(id)).orElseThrow(ApiErrors.NotFound::new);
         if (audit.status().equals("queued") && audit.createdAt().isBefore(Instant.now().minus(STILL_QUEUED))) {
             launcher.launch();
+        }
+        String report = null;
+        if (audit.reportBytes() != null) {
+            spend(request, RateLimiter.Download.REPORT, audit.reportBytes());
+            report = jobs.report(audit.id()).orElseThrow(ApiErrors.NotFound::new);
         }
         return new AuditView(
                 audit.id(),
@@ -197,18 +202,16 @@ class AuditController {
                 audit.createdAt(),
                 audit.finishedAt(),
                 audit.failureCode() == null ? null : new Failure(audit.failureCode(), audit.failureMessage()),
-                // The stored report goes out as JSON, not as a string of JSON.
-                audit.report() == null ? null : json.readTree(audit.report()),
+                report,
                 audit.hasScreenshot() ? "/v1/audits/" + audit.id() + "/screenshot" : null,
                 audit.hasReflowScreenshot() ? "/v1/audits/" + audit.id() + "/screenshot-320" : null);
     }
 
     /**
      * The GET body of a check: its pages in order, the address given first, each with its own
-     * status (its report is at its own {@code /v1/audits/{id}}). {@code status} is "done" once
-     * every page queued has finished and none is still to be found: the first page has finished,
-     * and, unless it failed, its worker has looked for the others ({@code foundIn} is set).
-     * {@code stoppedBy} is the limit that kept pages out, or null.
+     * status (its report is at its own {@code /v1/audits/{id}}). {@code status} is "running" or
+     * "done" ({@link Checks.Check#status}). {@code stoppedBy} is the limit that kept pages out, or
+     * null.
      */
     record CheckView(UUID id, String url, int pages, String status, String foundIn, String stoppedBy,
             Instant createdAt, List<CheckPage> audits) {}
@@ -217,10 +220,7 @@ class AuditController {
 
     @GetMapping("/v1/checks/{id}")
     CheckView check(@PathVariable String id) {
-        Checks.Check check = checks.find(parseId(id, "check"))
-                // A check with no pages is one retention is deleting: its pages went first.
-                .filter(found -> !found.audits().isEmpty())
-                .orElseThrow(() -> new ApiErrors.NotFound("check"));
+        Checks.Check check = checks.find(parseId(id, "check")).orElseThrow(() -> new ApiErrors.NotFound("check"));
         // A worker scanning one of its pages drains the rest after it: starting more would only
         // count towards the tripwire on worker runs, which closes the API (deploy/README.md).
         Instant stillQueued = Instant.now().minus(STILL_QUEUED);
@@ -228,54 +228,38 @@ class AuditController {
         if (!beingScanned && check.audits().stream().anyMatch(page -> page.status().equals("queued") && page.createdAt().isBefore(stillQueued))) {
             launcher.launch();
         }
-        boolean pagesFinished = check.audits().stream().allMatch(page -> FINISHED.contains(page.status()));
-        boolean done = pagesFinished && (check.foundIn() != null || noMoreComing(check.audits().getFirst()));
-        return new CheckView(check.id(), check.url(), check.pages(), done ? "done" : "running", check.foundIn(),
+        return new CheckView(check.id(), check.url(), check.pages(), check.status(), check.foundIn(),
                 check.stoppedBy(), check.createdAt(), check.audits().stream()
                         .map(page -> new CheckPage(page.id(), page.url(), page.status(), page.stage(),
                                 page.failureCode() == null ? null : new Failure(page.failureCode(), page.failureMessage())))
                         .toList());
     }
 
-    private static final Set<String> FINISHED = Set.of("done", "failed");
-
-    /**
-     * Whether a check whose other pages were never looked for will get none: its first page
-     * failed, or finished long enough ago that no worker can still be adding them. The second is
-     * for a first page finished by a worker that knows nothing of checks (one still draining on
-     * the previous image during a release, or after a rollback), which would otherwise leave the
-     * check running for ever.
-     */
-    private static boolean noMoreComing(Checks.Page first) {
-        return first.status().equals("failed") || (first.status().equals("done") && first.finishedAt() != null
-                && first.finishedAt().isBefore(Instant.now().minus(NEVER_LOOKED)));
-    }
-
-    /** Longer than the transaction that stores a first page and queues the others ever takes. */
-    static final Duration NEVER_LOOKED = Duration.ofMinutes(2);
-
     @GetMapping("/v1/audits/{id}/screenshot-320")
-    ResponseEntity<byte[]> reflowScreenshot(@PathVariable String id) {
+    ResponseEntity<byte[]> reflowScreenshot(@PathVariable String id, HttpServletRequest request) {
         UUID audit = parseId(id);
-        spendOnScreenshot(jobs.reflowScreenshotSize(audit));
+        spend(request, RateLimiter.Download.SCREENSHOT, jobs.reflowScreenshotSize(audit).orElseThrow(ApiErrors.NotFound::new));
         return jpeg(jobs.reflowScreenshot(audit));
     }
 
     @GetMapping("/v1/audits/{id}/screenshot")
-    ResponseEntity<byte[]> screenshot(@PathVariable String id) {
+    ResponseEntity<byte[]> screenshot(@PathVariable String id, HttpServletRequest request) {
         UUID audit = parseId(id);
-        spendOnScreenshot(jobs.screenshotSize(audit));
+        spend(request, RateLimiter.Download.SCREENSHOT, jobs.screenshotSize(audit).orElseThrow(ApiErrors.NotFound::new));
         return jpeg(jobs.screenshot(audit));
     }
 
     /**
-     * Counts a screenshot against the hour's budget for screenshots sent (RateLimiter.forScreenshot)
-     * before it is read, so a refused one costs neither the database's traffic nor ours. Its size
-     * comes first: no such screenshot is not found, whatever the budget.
+     * Counts a report or a screenshot against the hour's budgets for what is sent
+     * (RateLimiter.forDownload) before it is read, so a refused one costs neither the database's
+     * traffic nor ours. Its size comes first: one that doesn't exist is not found, whatever the budget.
      */
-    private void spendOnScreenshot(Optional<Long> size) {
-        refuseIf(rateLimiter.forScreenshot(size.orElseThrow(ApiErrors.NotFound::new)),
-                "WCAG Checker has sent as many screenshots as it can this hour.");
+    private void spend(HttpServletRequest request, RateLimiter.Download what, long bytes) {
+        rateLimiter.forDownload(clientAddress.of(request), what, bytes).ifPresent(refusal -> {
+            throw new ApiErrors.RateLimited(refusal, refusal.limit() == RateLimiter.Limit.ADDRESS
+                    ? "Your address has been sent as much as WCAG Checker sends one address in an hour."
+                    : "WCAG Checker has sent as many " + what.words + " as it can this hour.");
+        });
     }
 
     /** A finished audit's screenshot never changes, so the browser may keep it as long as the audit is kept. */

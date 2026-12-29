@@ -6,8 +6,8 @@
 //
 // On a narrow window the links fold behind a "Menu" button (a disclosure: aria-expanded and
 // aria-controls). Open, they fill the window, sliding in from the right (at once with reduced
-// motion), and the page behind is inert. The button, still on top, closes it, as do Escape
-// (focus goes back to the button) and choosing a link. Without JavaScript (no data-js on the page,
+// motion), and the page behind is inert. The button, still on top, closes it, as do Escape and
+// choosing a link (focus goes back to the button for both). Without JavaScript (no data-js on the page,
 // app/layout.tsx), the links show as they are, so nothing is out of reach without it.
 import { SiteLink } from "./ui/SiteLink";
 import { usePathname } from "next/navigation";
@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { EXAMPLE_PATH } from "@/lib/links";
 import { OVERLAYS_PATH } from "@/lib/site";
 import { Button, ButtonLink } from "./ui/Button";
+import { useNarrowCrossed } from "./useNarrowCrossed";
 
 /** True when `path` is the page at `href` or one under it ("/example/" covers "/example/audit/"). */
 export function isCurrent(path: string, href: string): boolean {
@@ -22,13 +23,12 @@ export function isCurrent(path: string, href: string): boolean {
   return withSlash === href || withSlash.startsWith(href);
 }
 
-/** Where the links fold behind the Menu button: the same width as in globals.css. */
-const NARROW = "(width < 48rem)";
-
 export function SiteNav({ scanOn }: { scanOn: boolean }) {
   const path = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
-  // Set the first time the button is used: from then on, opening and closing slide.
+  // Set the first time the button is used: from then on, opening and closing slide, and the links
+  // are inert from the moment they start to go: they are drawn until the slide ends, so Tab could
+  // go into them, and be lost with them.
   const [animate, setAnimate] = useState(false);
   const [openedOn, setOpenedOn] = useState(path);
   const nav = useRef<HTMLElement>(null);
@@ -40,9 +40,15 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
     setOpen(false);
   }
 
+  // Crossing the menu's breakpoint closes it and forgets the slide: on a wide window the links show
+  // in the header, where they must never be inert.
+  useNarrowCrossed(() => {
+    setOpen(false);
+    setAnimate(false);
+  });
+
   // Open, the menu covers the window: the page behind it is inert (no focus, no clicks, left
-  // out for screen readers) and doesn't scroll. A window widened past the menu's breakpoint
-  // closes it, since the links then show in the header.
+  // out for screen readers) and doesn't scroll.
   useEffect(() => {
     if (!open) return;
     const behind = [
@@ -54,11 +60,6 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
     const root = document.documentElement;
     const overflow = root.style.overflow;
     root.style.overflow = "hidden";
-    const narrow = window.matchMedia(NARROW);
-    const widened = () => {
-      if (!narrow.matches) setOpen(false);
-    };
-    narrow.addEventListener("change", widened);
     // Escape closes it from wherever focus is: in the menu, or on the header's logo link,
     // which stays reachable while it is open.
     const escape = (event: KeyboardEvent) => {
@@ -70,10 +71,16 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
     return () => {
       for (const element of behind) element?.removeAttribute("inert");
       root.style.overflow = overflow;
-      narrow.removeEventListener("change", widened);
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
+
+  // The link chosen goes with the menu, so its focus moves to the button (on a wide window there
+  // is no button, and it stays). A link to a place on the page then takes it there.
+  const choose = () => {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  };
 
   const links = [
     { href: EXAMPLE_PATH, label: "Example report" },
@@ -100,14 +107,14 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
         <span className="menu-icon" aria-hidden="true" />
         Menu
       </Button>
-      <ul className="site-nav" id="site-menu">
+      <ul className="site-nav" id="site-menu" inert={animate && !open}>
         {links.map((link) => (
           <li key={link.href}>
             <SiteLink
               className="site-nav-link"
               href={link.href}
               aria-current={isCurrent(path, link.href) ? "page" : undefined}
-              onClick={() => setOpen(false)}
+              onClick={choose}
             >
               {link.label}
             </SiteLink>
@@ -115,7 +122,7 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
         ))}
         {scanOn && (
           <li className="site-nav-cta">
-            <ButtonLink href="/#scan-url" variant="primary" onClick={() => setOpen(false)}>
+            <ButtonLink href="/#scan-url" variant="primary" onClick={choose}>
               Scan a page
             </ButtonLink>
           </li>

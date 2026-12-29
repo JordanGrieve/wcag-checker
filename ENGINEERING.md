@@ -29,8 +29,8 @@ re-measured fixes for contrast. Its own website must pass its own audit at AAA (
 
 **Commands.** Node 22+, JDK 25, Docker running for the service's tests, Python 3 for `deploy/`.
 The Maven wrapper uses `JAVA_HOME`, not `java` on PATH: point it at JDK 25 (`check.sh` does that
-for its own run when JDK 25 is first on PATH). Run one `web-build` or `audit` per machine at a
-time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
+for its own run when JDK 25 is first on PATH). Run one `web-build`, `other-browsers` or `audit` per
+machine at a time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
 
 | What | Command |
 |---|---|
@@ -40,6 +40,7 @@ time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
 | Website: install, develop, all fast checks (from `web/`) | `npm ci`, `npm run dev`, `npm run check` |
 | Website: builds, browser tests (from `web/`) | `npm run build`, `npm run build:scan`, `CI=1 npx playwright test` |
 | Website: every page at 400% zoom, with large text and by keyboard (from `web/`, after both builds) | `npm run test:every-page` |
+| Website: what a visitor does, in Firefox and WebKit (from `web/`, after both builds) | `npm run test:other-browsers` |
 | Website: one unit test, one browser spec (from `web/`) | `npx vitest run tests/unit/colour.test.ts`, `CI=1 npx playwright test tests/e2e/faq.spec.ts` |
 | Engine: compile (the Java lint), test, jar (from `service/`) | `./mvnw -B compile test-compile`, `./mvnw -B test`, `./mvnw -B verify` |
 | Engine: one test class or method (from `service/`) | `./mvnw -B test -Dtest=ContrastMathTest` (or `-Dtest=ContrastMathTest#name`) |
@@ -71,9 +72,11 @@ the engine's code or the audit. There they run under names ending "(staging)", s
 can never count for `main`'s required checks: not required, but wait for them (§3). A PR into
 `staging` that changes `web/` also gets `.github/workflows/every-page.yml` (about five minutes):
 every page at 400% and 200% zoom, with very large text on a small phone, with text spaced out, and
-from end to end with the keyboard; not required either, and wait for it too. No workflow deploys anything. Any of them can be run by hand on any branch
-from the repository's Actions tab ("Run workflow"). The repository is public, so Actions minutes
-cost nothing; the split is for waiting time.
+from end to end with the keyboard. A PR that changes `web/`, into either branch, gets
+`.github/workflows/other-browsers.yml` as well: what a visitor does, in Firefox and in WebKit, the
+engine Safari runs on. Neither is required, and wait for both. No workflow deploys anything. Any of
+them can be run by hand on any branch from the repository's Actions tab ("Run workflow"). The
+repository is public, so Actions minutes cost nothing; the split is for waiting time.
 
 ## 2. Workflow for every change
 
@@ -340,11 +343,12 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 
 | Kind | Where | Run one |
 |---|---|---|
-| Java unit and integration (70 classes, 832 tests counting each parameter case, December 2026; 12 classes need Docker for Testcontainers Postgres) | `service/src/test/java/dev/probe/`, mirroring the main package; tests that start the whole app or the scanner sit in `dev.probe` itself | `./mvnw -B test -Dtest=<Class>` |
+| Java unit and integration (75 classes, 951 tests counting each parameter case, December 2026; 15 classes need Docker for Testcontainers Postgres) | `service/src/test/java/dev/probe/`, mirroring the main package; tests that start the whole app or the scanner sit in `dev.probe` itself | `./mvnw -B test -Dtest=<Class>` |
 | Fixture pages for probes | `service/src/test/resources/pages/<topic>.html`, cases as `data-case` and `data-expect-*` | add a case to an existing page before a new class |
 | Probe self-tests | `probes/selftest/<name>.html`, loaded by `ContrastSelfTestTest`, `AxeProbeTest` or `audit/<Name>AuditTest` | as above |
 | Website logic (Vitest, Node) | `web/tests/unit/<name>.test.ts` | `npx vitest run tests/unit/<name>.test.ts` |
 | Every page held to the same rules: zoom, large text, text spacing, line length (`web/tests/fit.ts`); keyboard, HTML, contrast (`web/tests/sound.ts`) | `web/tests/pages.ts`, which lists them: a new page or view goes in it | `npm run test:every-page` |
+| Website in Firefox and WebKit: the same specs, less what they can't run or needn't | `web/playwright.other-browsers.config.ts`, which lists what is left out and why: a new spec runs there unless it's added | `npm run test:other-browsers` |
 | Website in a browser (Playwright, on the built site) | `web/tests/e2e/<name>.spec.ts` | `CI=1 npx playwright test tests/e2e/<name>.spec.ts` |
 | Cost stop | `deploy/gcp/cost-stop/test_main.py` | `python -B -m unittest -v test_main.py` |
 | The production image, proxy and sandbox | `deploy/local/prove.sh` (Docker, by hand) | `deploy/local/prove.sh --break-proxy` must fail |
@@ -352,6 +356,9 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - Reports in web tests come from `web/fixtures/` through `web/tests/fixtures.ts`; regenerate
   them with `./mvnw -B -q test -Dtest=ReportSchemaTest -Dprobe.writeFixtures=true`, never by hand.
 - Browser tests assert roles and names, not CSS classes.
+- They wait for what they need, not for a set time, which runs out on GitHub's slower machines: for
+  React to have started before pressing a key (`web/tests/started.ts`), and for a slide, which can
+  be held part-way (`web/tests/slides.ts`).
 - A UI change is tested in a browser as the `verify-web-change` skill says: both builds, the
   specs, then the page used by keyboard, at 320px and 200%, and scanned by Probe. A new page or
   view goes into `.github/scripts/self-audit-urls.txt` and `web/tests/pages.ts`, or CI never
@@ -361,8 +368,8 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - **Enough** means: the new behaviour, its edges from §2, and the failure path each have a test;
   the full suite for the touched areas passes; nothing is skipped or focused. Coverage has
   floors that only ever go up, never down:
-  - Java lines: JaCoCo on `./mvnw -B verify` fails below the floor in `service/pom.xml` (93%;
-    measured 94.1%, December 2026). The report is built, not committed:
+  - Java lines: JaCoCo on `./mvnw -B verify` fails below the floor in `service/pom.xml` (94%;
+    measured 95.0%, December 2026). The report is built, not committed:
     `target/site/jacoco/index.html` in `service/`.
   - The website's logic, `web/src/lib/`: `npm run test:coverage` (part of `npm run check`) fails
     below the floors in `web/vitest.config.mts`.
@@ -374,12 +381,12 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - **Secrets** live in Google Secret Manager (`probe-db-url`, the Turnstile secret) and reach the
   app as environment variables (`PROBE_DB_URL`, `PROBE_TURNSTILE_SECRET`). Never in the repo, a
   committed `.env`, a log line, a test or a command argument; `deploy/gcp/07-database-secret.sh`
-  pipes it, and `deploy/gcp/15-tripwires.sh` hands its access token to curl on stdin
+  pipes it, and `rest` in `deploy/gcp/config.sh` hands an access token to curl on stdin
   (`-H @-`); `./check.sh deploy` refuses `Bearer $…` in a deploy script. Never print one.
 - **Every URL the scanner touches goes through `UrlGuard`**: the submitted URL, each browser
   request and redirect hop, and each connection; the egress proxy (Smokescreen,
-  `deploy/container/egress-proxy.flags`) repeats the deny ranges. Keep the two in step. Never
-  weaken either to make a test pass.
+  `deploy/container/egress-proxy.flags`) repeats the deny ranges. Keep the two in step
+  (`./check.sh repo` compares them). Never weaken either to make a test pass.
 - **Validate at the boundary.** The API checks size (`RequestShield`), the bot check
   (`BotCheck`, failing closed), the limits (`RateLimiter`, per address, site, network and day)
   and CORS before anything is queued. New input gets the same.
@@ -394,7 +401,8 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - **Personal data.** Screenshots can show whatever the scanned page showed; they are kept only
   as long as the privacy page says (`web/src/app/privacy`). Don't log scanned page content,
   report bodies, full client addresses (log the network) or a URL's path and query (log its
-  site with `LoggedUrl.of`).
+  site with `LoggedUrl.of`). An exception met while scanning can quote either: log
+  `LoggedError.of(e)`, never the exception itself.
 - **Dependencies.** Exact versions everywhere (`./check.sh deploy` refuses a range in
   `deploy/gcp/cost-stop/requirements.txt` and `deploy/gcp/cost-stop/requirements-dev.txt`, whose
   ruff also carries its hashes). Dependabot opens weekly updates for Maven, npm,
@@ -415,9 +423,9 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
   no request to another site except the scan API and Cloudflare's bot check, both only from the
   scan box (fonts are self-hosted by `next/font`). Static export only: no server code.
 - **The scanner:** every page has a deadline (`probe.timeout`, 120s) that kills only its own
-  browser; a scanned page may make 400 requests; a stored screenshot is at most 2 MB. The worker
-  drains the queue and exits, so nothing runs while nobody scans, except a worker twice a day to
-  delete old scans (`deploy/gcp/16-daily-cleanup.sh`).
+  browser; a scanned page may make 400 requests, which send and load 100 MB at most; a stored
+  screenshot is at most 2 MB. The worker drains the queue and exits, so nothing runs while nobody
+  scans, except a worker twice a day to delete old scans (`deploy/gcp/16-daily-cleanup.sh`).
 - **Cost:** the limits, tripwires and the £10 budget in `deploy/README.md` are part of the
   design. A change that adds requests, scans or log volume says what it does to them.
 - **CI:** Web must finish inside its 30 minutes; a slow new spec runs fewer variants rather than

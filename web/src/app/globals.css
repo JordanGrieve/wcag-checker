@@ -1306,6 +1306,15 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   animation: scan-turn var(--turn-duration) linear infinite;
 }
 
+/* Forced colours paint the ring's gap too, and a whole ring turning looks still. */
+@media (forced-colors: active) {
+  .scan-row .button[aria-disabled="true"]::after {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    border-top-color: transparent;
+  }
+}
+
 /* Switched off, its border is a pixel thicker: its padding gives that pixel back. */
 .scan-row .button:disabled {
   padding-inline: calc(var(--space-7) - var(--edge-extra));
@@ -1346,7 +1355,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   cursor: not-allowed;
 }
 
-.scan-coming,
+.scan-off,
 .scan-hint {
   max-width: var(--measure);
   margin: var(--space-3) 0 0;
@@ -1385,16 +1394,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   background: var(--color-surface);
 }
 
-.scan-pages input::after {
-  content: "";
-  grid-area: 1 / 1;
-  width: var(--tick-width);
-  height: var(--tick-height);
-  border: solid transparent;
-  border-width: 0 var(--border-thick) var(--border-thick) 0;
-  transform: translateY(-0.1em) rotate(45deg);
-}
-
 .scan-pages input::before {
   grid-area: 1 / 1;
 }
@@ -1404,8 +1403,16 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   border-color: var(--color-accent);
 }
 
+/* The tick is drawn only while the box is ticked, never hidden by a transparent border: forced
+   colours paint that border, and every box looked ticked. */
 .scan-pages input:checked::after {
-  border-color: var(--color-accent-ink);
+  content: "";
+  grid-area: 1 / 1;
+  width: var(--tick-width);
+  height: var(--tick-height);
+  border: solid var(--color-accent-ink);
+  border-width: 0 var(--border-thick) var(--border-thick) 0;
+  transform: translateY(-0.1em) rotate(45deg);
 }
 
 /* Forced colours paint the fill in the ground's colour, so the tick is drawn in the text's. */
@@ -2119,6 +2126,17 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   object-position: top;
 }
 
+/* In its place when it couldn't be loaded: the same space, or more when the words need it. */
+.shot-missing {
+  display: grid;
+  place-content: center;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--color-muted);
+}
+
 @media (width >= 56rem) {
   .report-band-full.has-shot .report-band-inner {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
@@ -2710,8 +2728,10 @@ div.group-fix + div.group-fix {
   margin-bottom: var(--space-3);
 }
 
-/* What each count is made of: a box over the page, under its button (above it when there is no
-   room below), never wider than the window less a margin. Where a browser can't anchor it, the
+/* What each count is made of: a box over the page, on the side of its button with more room, and
+   never bigger than that room: longer text scrolls inside it. It once ran past the bottom of a
+   phone's window, where Firefox doesn't scroll to what has focus in it (its Close button). In a
+   window too short to share with the button (400% zoom), and where a browser can't anchor it, the
    box sits in the middle of the window. Open, its button's marker turns as a disclosure's does. */
 .measured-toggle {
   anchor-name: --measured-toggle;
@@ -2734,18 +2754,27 @@ div.group-fix + div.group-fix {
   box-shadow: var(--shadow-lg);
 }
 
-@supports (anchor-name: --a) {
-  .measured-popover {
-    position-anchor: --measured-toggle;
-    position-try-fallbacks: flip-block;
-    inset: auto;
-    top: anchor(bottom);
-    right: var(--space-4);
-    left: anchor(left);
-    width: auto;
-    max-width: var(--measure);
-    max-height: 60dvh;
-    margin: var(--space-2) 0;
+@supports (position-area: bottom) {
+  @media (height >= 25rem) {
+    /* Its sizes and margins are now inside that side: from its button's edge to the window's. */
+    .measured-popover {
+      position-anchor: --measured-toggle;
+      position-area: bottom span-right;
+      position-try-fallbacks: flip-block;
+      position-try-order: most-height;
+      justify-self: stretch;
+      width: auto;
+      max-width: var(--measure);
+      max-height: calc(100% - 2 * var(--space-2));
+      margin: var(--space-2) var(--space-4) var(--space-2) 0;
+    }
+  }
+
+  @media (height >= 25rem) and (width < 48rem) {
+    .measured-popover {
+      position-area: bottom span-all;
+      margin-inline: var(--space-3);
+    }
   }
 }
 
@@ -2795,11 +2824,6 @@ div.group-fix + div.group-fix {
     display: block;
     width: var(--space-7);
     height: var(--space-7);
-  }
-
-  .measured-popover {
-    left: var(--space-3);
-    right: var(--space-3);
   }
 }
 
@@ -4295,6 +4319,8 @@ div.group-fix + div.group-fix {
   font-weight: var(--weight-heavy);
   line-height: var(--leading-none);
   letter-spacing: var(--tracking-tighter);
+  /* Digits of one width: "1" is narrower than "0", so " of 4" moved at each step. */
+  font-variant-numeric: tabular-nums;
 }
 
 .scan-steps {
@@ -4694,11 +4720,13 @@ div.group-fix + div.group-fix {
   }
 }
 
-/* Lift-in: a part of a page marked data-lift rises a little way into place, fading in.
-   - As the page opens, what is in view rises, each part a moment after the one before it. This
-     is CSS alone, so it runs (and ends) without JavaScript.
-   - What is below the window waits (components/LiftIn.tsx marks it waiting) and lifts the first
-     time it scrolls into view (lifting); a part shown at once is marked shown.
+/* Lift-in: a part of a page marked data-lift rises a little way into place.
+   - As the page opens, what is in view rises, each part a moment after the one before it. It
+     can be read all the way up: faded in as well, the main heading and picture of a page took
+     about a second longer to show on a slow phone (LCP, December 2026). This is CSS alone, so it
+     runs (and ends) without JavaScript.
+   - What is below the window waits (components/LiftIn.tsx marks it waiting) and lifts, fading
+     in, the first time it scrolls into view (lifting); a part shown at once is marked shown.
    - Opened at a place part-way down (an address with a #), nothing rises: the browser scrolls to
      where a part is drawn, and a rise after that would carry it under the header (2.4.11). The
      script in layout.tsx marks <html> data-jumped before anything is drawn.
@@ -4706,14 +4734,13 @@ div.group-fix + div.group-fix {
    with reduced motion nothing waits or rises (2.3.3). `translate` leaves any transform alone. */
 @keyframes lift-in {
   from {
-    opacity: 0;
     translate: 0 var(--lift-distance);
   }
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
   html:not([data-jumped]) [data-lift]:not([data-lift-state]) {
-    /* Backwards: hidden through its turn's wait, and nothing held once in place. */
+    /* Backwards: lowered through its turn's wait, and nothing held once in place. */
     animation: lift-in var(--lift-duration) var(--ease-out) backwards;
     animation-delay: calc(var(--lift-order, 0) * var(--lift-stagger));
   }

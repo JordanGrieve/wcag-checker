@@ -78,6 +78,7 @@ Don't write `0.04045` or `2.4` anywhere else.
 | Open a page for a hosted scan: every request checked, a deadline that kills only this browser, stage callbacks | `PageLoader.withPage(uri, limit, gate, progress, work)`; throws `PageLoader.TimeoutException`, `PageLoader.BlockedException`; limits in `PageLoader.Limits` | `browser/PageLoader.java`, `browser/RequestFilter.java` |
 | The useful line of a Playwright error | `PageLoader.cause(message)` | same |
 | A URL for a log line: its site only, no path, query or user name | `LoggedUrl.of(url)` | `browser/LoggedUrl.java` |
+| An exception for a log line: its kind, place and causes, never the scanned page's text or a whole URL | `LoggedError.of(e)`; in one line, `LoggedError.inWords(e)` | `browser/LoggedError.java` |
 
 ### Hosted scanner (Java)
 
@@ -108,6 +109,7 @@ returns as the probe's one argument, `shared`. A probe takes what it needs:
 |---|---|
 | A selector matching exactly one element (nearest unique id, then a child path; through shadow roots as `host >>> path`) | `selectorFor(element)` |
 | An element's outerHTML, cut to 300 characters | `htmlOf(element)` |
+| Page text cut short, never through the middle of an emoji: with an ellipsis, or without | `cut(text, length)`, `startOf(text, length)` |
 | Drawn, and not hidden from assistive technology (`aria-hidden`, `hidden`, `inert`, `visibility`) | `isShown(element)` |
 
 A helper a second probe needs moves into `probes/shared.js`, with a case on its self-test
@@ -135,8 +137,9 @@ reusing inside the file: `resolveColour` (any CSS colour → rgba via canvas), `
 | A page that lies to every probe (fakes where probes install, built-ins that lie), for checking Probe's isolation | `pages/tamper.html?attacks=seed`, `patch` or `seed,patch`; `window.tampered` lists what it did | `test/resources/pages/tamper.html`, `audit/PageAuditTamperTest` |
 | Fixture pages over HTTP (the scanner refuses file: URLs) | `PageServer.url("/pages/x.html")`; also `/redirect?to=<url>`, `/loop?n=<n>` (with `loopRequests(from)`), `/bytes?n=<n>`, `/download`, `/never` | `test/.../PageServer.java` |
 | A private address that records whatever reaches it | `PrivateServer` (`origin()`, `hits()`) | `test/.../PrivateServer.java` |
+| A WebSocket server that accepts everything and counts it | `SocketServer` (`url()`, `opened()`, `received()`) | `test/.../SocketServer.java` |
 | The real URL guard, letting only `PageServer` through (the test seam) | `new PageServerGuard()`; in Spring, `@Import(ScannerTestSupport.LetThePageServerThrough.class)` | `test/.../PageServerGuard.java` |
-| A page that tries one kind of request (image, iframe, fetch, WebSocket, worker, service worker, each also behind a redirect) to a given address | `pages/escape.html?kind=<kind>&trap=<origin>`; `window.done` resolves when it has tried | `test/resources/pages/escape.html` |
+| A page that tries one kind of request (image, iframe, fetch, WebSocket, worker, shared worker, service worker, some also behind a redirect) to a given address | `pages/escape.html?kind=<kind>&trap=<origin>`; `window.done` resolves when it has tried | `test/resources/pages/escape.html` |
 | A real Postgres for a Spring test; let `PageServer` through the URL guard | `ScannerTestSupport.database(registry)` in `@DynamicPropertySource` (public, so tests in sub-packages can use it); `@Import(ScannerTestSupport.LetThePageServerThrough.class)` | `test/.../ScannerTestSupport.java` |
 | A proxy that refuses everything as Smokescreen does (407, `X-Smokescreen-Error`), recording request lines | `RefusingProxy` (private; move it out if a second test needs it) | `test/.../BrowserRequestsTest.java` |
 | A stand-in for the metadata server and the Cloud Run Admin API | `FakeGoogle` (private) | `test/.../api/CloudRunJobLauncherTest.java` |

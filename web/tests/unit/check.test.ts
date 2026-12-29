@@ -74,6 +74,18 @@ describe("checkPage", () => {
     expect(checkPage(entry("x", "done"), { kind: "unreachable" })).toMatchObject({
       problem: CHECK_PAGE_UNREADABLE.fetch,
     });
+    expect(CHECK_PAGE_UNREADABLE.fetch).toContain("Reload this page to try again.");
+    expect(
+      checkPage(entry("x", "done"), { kind: "rate-limited", limit: "busy", retryAfterSeconds: 2400 }),
+    ).toMatchObject({
+      kind: "unreadable",
+      problem: "WCAG Checker has sent as many reports as it can for now. Reload this page in 40 minutes.",
+    });
+    expect(
+      checkPage(entry("x", "done"), { kind: "rate-limited", limit: "address", retryAfterSeconds: null }),
+    ).toMatchObject({
+      problem: "Your address has asked WCAG Checker for too much in a short time. Reload this page in a few minutes.",
+    });
     expect(checkPage(entry("x", "queued"), null)).toMatchObject({ problem: CHECK_PAGE_UNREADABLE.unfinished });
     expect(checkPage(entry("x", "done"), answer("x", null, "running"))).toMatchObject({
       problem: CHECK_PAGE_UNREADABLE.unfinished,

@@ -4,6 +4,7 @@ import com.microsoft.playwright.PlaywrightException;
 import dev.probe.audit.AuditReport;
 import dev.probe.audit.PageAudit;
 import dev.probe.browser.BotCheckPage;
+import dev.probe.browser.LoggedError;
 import dev.probe.browser.LoggedUrl;
 import dev.probe.browser.PageLoader;
 import dev.probe.browser.RequestGate;
@@ -14,6 +15,7 @@ import dev.probe.probes.pages.SitePagesProbe;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -28,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -73,6 +76,10 @@ public class AuditWorker {
      * page's own report must not be lost to the deadline for the sake of the others.
      */
     static final Duration TIME_TO_FIND_PAGES = Duration.ofSeconds(30);
+    /** The biggest report kept, as JSON text ({@code probe.worker.max-report}). */
+    private final DataSize maxReport;
+    /** {@code probe.worker.max-report} as it ships, for the constructors for tests. */
+    private static final DataSize MAX_REPORT = DataSize.ofMegabytes(10);
 
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers) {
@@ -82,14 +89,14 @@ public class AuditWorker {
     /** For tests: how long to wait for a bot check that may let the browser through. */
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers, BotCheckPage botChecks) {
-        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, false, null);
+        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, false, null, MAX_REPORT);
         this.botChecks = botChecks;
     }
 
     /** For tests: the start-up checks, with no check's pages to find. */
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             Duration timeout, int maxBrowsers, boolean requireProxy) {
-        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, requireProxy, null);
+        this(jobs, guard, pageLoader, audit, json, timeout, maxBrowsers, requireProxy, null, MAX_REPORT);
     }
 
     /**
@@ -100,7 +107,8 @@ public class AuditWorker {
     @Autowired
     public AuditWorker(AuditJobs jobs, UrlGuard guard, PageLoader pageLoader, PageAudit audit, JsonMapper json,
             @Value("${probe.timeout}") Duration timeout, @Value("${probe.worker.max-browsers}") int maxBrowsers,
-            @Value("${probe.worker.require-proxy:false}") boolean requireProxy, CheckPages checkPages) {
+            @Value("${probe.worker.require-proxy:false}") boolean requireProxy, CheckPages checkPages,
+            @Value("${probe.worker.max-report}") DataSize maxReport) {
         if (requireProxy && !pageLoader.proxied()) {
             throw new IllegalStateException("probe.worker.require-proxy is on but probe.browser.proxy is not set:"
                     + " the worker will not scan without its egress proxy");
@@ -123,6 +131,7 @@ public class AuditWorker {
         this.browsers = new Semaphore(maxBrowsers);
         this.maxBrowsers = maxBrowsers;
         this.checkPages = checkPages;
+        this.maxReport = maxReport;
     }
 
     /** How many audits this process may run at once; {@link WorkerRunner} drains with that many threads. */
@@ -189,12 +198,12 @@ public class AuditWorker {
                         reached[0] = stage;
                         jobs.stage(claim, stageName(stage));
                     },
-                    page -> {
+                    (page, withheld) -> {
                         Optional<String> check = botChecks.waitOut(page);
                         if (check.isPresent()) {
                             throw new BotCheckPage.Shown(check.get());
                         }
-                        made[0] = audit.run(page, url, screenshot);
+                        made[0] = audit.run(page, url, screenshot).withStoppedRequests(withheld.getAsInt());
                         if (claim.firstOfCheck() && timeLeft(started).compareTo(TIME_TO_FIND_PAGES) >= 0) {
                             found[0] = checkPages.read(page);
                         }
@@ -209,6 +218,9 @@ public class AuditWorker {
             // A report on the check would describe the service's page as the site's.
             finished(claim, jobs.fail(claim, FailureCode.SITE_BLOCKED, url.getHost() + " showed " + e.service()
                     + "'s bot check instead of its page, so there was nothing of the site's to scan."));
+        } catch (PageLoader.StoppedException e) {
+            // Not tried again: the page would do the same.
+            finished(claim, jobs.fail(claim, FailureCode.LOAD_FAILED, e.getMessage()));
         } catch (PageLoader.TimeoutException e) {
             if (made[0] != null) {
                 // The deadline ran out while a check's first page was reading the site's other
@@ -219,7 +231,7 @@ public class AuditWorker {
                     store(claim, url, made[0], folder.resolve(SCREENSHOT_NAME), null);
                 } catch (IOException | RuntimeException notStored) {
                     // As the catch-all below: logged, and the audit tried again.
-                    log.error("Audit {} failed", claim.id(), notStored);
+                    log.error("Audit {} failed", claim.id(), LoggedError.of(notStored));
                     finished(claim, jobs.retryOrFail(claim));
                 }
                 return;
@@ -238,13 +250,13 @@ public class AuditWorker {
                 }
             } else {
                 // The browser would not start, or broke while measuring: worth another try.
-                log.error("Audit {} failed while {}", claim.id(), reached[0], e);
+                log.error("Audit {} failed while {}", claim.id(), reached[0], LoggedError.of(e));
                 finished(claim, jobs.retryOrFail(claim));
             }
         } catch (IOException | RuntimeException e) {
             // Anything else (a bug, a full disk): logged, and the audit retried, then failed for
             // good after its last attempt, so one bad audit never stops the worker.
-            log.error("Audit {} failed", claim.id(), e);
+            log.error("Audit {} failed", claim.id(), LoggedError.of(e));
             finished(claim, jobs.retryOrFail(claim));
         } finally {
             deleteQuietly(folder);
@@ -301,7 +313,11 @@ public class AuditWorker {
     }
 
     private static RequestGate.Refusal refusal(UrlGuard.Rejected e) {
-        return new RequestGate.Refusal(e.reason() == UrlGuard.Reason.BLOCKED_ADDRESS, e.getMessage());
+        return new RequestGate.Refusal(switch (e.reason()) {
+            case BLOCKED_ADDRESS -> RequestGate.Why.BLOCKED_ADDRESS;
+            case NO_SUCH_SITE -> RequestGate.Why.NO_SUCH_SITE;
+            case INVALID_URL -> RequestGate.Why.NOT_ALLOWED;
+        }, e.getMessage());
     }
 
     /**
@@ -314,8 +330,23 @@ public class AuditWorker {
         Path reflow = PageAudit.reflowScreenshot(screenshot);
         byte[] reflowJpeg = Files.exists(reflow) ? Files.readAllBytes(reflow) : null;
         String reportJson = json.writeValueAsString(report);
+        long bytes = reportJson.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > maxReport.toBytes()) {
+            // Everyone who opens it is sent all of it, and the API holds it in memory to do so. The
+            // probes cut what they copy from a page, so only an extraordinary page gets here, and
+            // trying it again would come out the same.
+            log.warn("Audit {}: a report of {} bytes is more than the scanner keeps", claim.id(), bytes);
+            finished(claim, jobs.fail(claim, FailureCode.INTERNAL, "This page's report came to " + inWords(bytes)
+                    + ", more than the scanner keeps (" + inWords(maxReport.toBytes()) + ")."));
+            return;
+        }
         BooleanSupplier store = () -> jobs.finish(claim, reportJson, jpeg, reflowJpeg);
         finished(claim, claim.firstOfCheck() ? checkPages.finish(claim, url, found, store) : store.getAsBoolean());
+    }
+
+    private static String inWords(long bytes) {
+        long kib = Math.ceilDiv(bytes, 1024L);
+        return kib < 1024 ? kib + " KB" : Math.ceilDiv(kib, 1024L) + " MB";
     }
 
     /** How much of {@code probe.timeout} is left of a scan that started at {@code started} (System.nanoTime). */

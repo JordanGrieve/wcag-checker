@@ -3,10 +3,19 @@
 // playwright.config.ts starts. The submitted address's host name picks what the mock does.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { FAILURE_CODES } from "../../src/lib/scan-api";
-import { SCAN_FAILURES, SCAN_STEP_NOTES, SCAN_FAILURE_OPTIONS, SCAN_STOPS } from "../../src/lib/words";
+import { FAILURE_CODES, SUBMIT_DEADLINE_MS } from "../../src/lib/scan-api";
+import {
+  SCAN_FAILURES,
+  SCAN_FAILURE_OPTIONS,
+  SCAN_NEEDS_TICK,
+  SCAN_STARTING,
+  SCAN_STEP_NOTES,
+  SCAN_STOPS,
+  SCAN_UNREACHABLE,
+} from "../../src/lib/words";
 import { contrast } from "../contrast";
 import { textColours } from "../ground";
+import { groundOf, inkIn } from "../pixels";
 import { bannedWordsIn } from "../wording";
 
 const API = "http://127.0.0.1:3199";
@@ -17,6 +26,7 @@ const presets = JSON.parse(readFileSync(new URL("../../scripts/mock-api-presets.
   failed: Record<"blocked-address" | "load-failed" | "site-blocked" | "timeout" | "internal", string>;
   missing: string;
   unavailable: string;
+  "rate-limited": string;
   checks: Record<"done" | "running", { id: string }>;
 };
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -72,6 +82,66 @@ async function openFirstFinding(page: Page, tab: "failed" | "needs-human") {
   const opener = finding.getByRole("heading", { level: 3 }).getByRole("button");
   if ((await opener.getAttribute("aria-expanded")) === "false") await opener.click();
   await finding.getByRole("link", { name: /^See the whole finding/ }).click();
+}
+
+const BOT_CHECK_SCRIPT = `${API}/turnstile/v0/api.js*`;
+
+/**
+ * Stands in for Cloudflare when it is unsure: its widget draws a box the size of Turnstile's, and
+ * gives a token once the button in it is pressed, or fails (`then`). Returns the requests made for
+ * the script.
+ */
+async function botCheckThatAsks(page: Page, then: "callback" | "error-callback" = "callback"): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route(BOT_CHECK_SCRIPT, async (route) => {
+    asked.push(route.request().url());
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `window.turnstile = {
+        render(container, options) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "I am a person";
+          button.style.cssText = "width: 300px; height: 65px";
+          button.onclick = () => {
+            if (${String(then === "error-callback")}) return options["error-callback"]();
+            options["after-interactive-callback"]();
+            options.callback("mock-token-" + Date.now() + String(Math.random()).slice(2, 10));
+          };
+          container.append(button);
+          options["before-interactive-callback"]();
+          // Reset, it asks the same person again.
+          this.reset = () => ${String(then === "callback")} && options["before-interactive-callback"]();
+          return "asks";
+        },
+        reset() {},
+        remove() {},
+      };`,
+    });
+  });
+  return asked;
+}
+
+/** The body of every scan sent to the scanner, as it is sent. */
+function scansSent(page: Page): { url: string; pages?: number }[] {
+  const sent: { url: string; pages?: number }[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url() === `${API}/v1/audits`) {
+      sent.push(request.postDataJSON() as { url: string; pages?: number });
+    }
+  });
+  return sent;
+}
+
+/** Holds back the scan page's own files, as a slow connection does, until `arrive`. `asked` once they are wanted. */
+async function holdScanPage(page: Page): Promise<{ asked: Promise<unknown>; arrive: () => void }> {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/scan\/.*_rsc=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return { asked: page.waitForRequest(/\/scan\/.*_rsc=/), arrive };
 }
 
 function idFrom(page: Page): string {
@@ -166,12 +236,48 @@ test.describe("scan flow", () => {
     expect(bannedWordsIn(await page.locator("body").innerText(), true)).toEqual([]);
   });
 
-  test("goes back to the earlier scan when the same address is submitted again", async ({ page }) => {
+  test("an address scanned in the last hour says so on the box, with a link to that scan", async ({ page }) => {
     await scan(page, "https://reveal.test/twice");
     await expect(page.getByRole("heading", { level: 1, name: "Reveal on scroll" })).toBeVisible();
     const first = idFrom(page);
     await scan(page, "https://reveal.test/twice");
+    const said = heroBox(page).getByRole("alert");
+    await expect(said).toHaveText(
+      /^This page was scanned less than a minute ago, and .* See that scan’s report, or scan it again in 60 minutes\.$/,
+    );
+    // Nothing is wrong with the address, so the box isn't marked and focus stays on the button.
+    await expect(heroBox(page).getByLabel("Address of the page to scan")).not.toHaveAttribute("aria-invalid");
+    await expect(heroBox(page).getByRole("button", { name: "Scan", exact: true })).toBeFocused();
+    await said.getByRole("link", { name: "See that scan’s report" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Reveal on scroll" })).toBeVisible();
+    expect(idFrom(page)).toBe(first);
+  });
+
+  test("Scan again on a report scanned in the last hour says no new scan started, and stays on it", async ({
+    page,
+  }) => {
+    await scan(page, "https://axe.test/fixed-it");
+    const again = page.getByRole("button", { name: "Scan again" });
+    await expect(again).toBeVisible();
+    const report = page.url();
+    await again.click();
+    const said = page.getByRole("alert").filter({ hasText: "No new scan was started." });
+    await expect(said).toContainText("this is that scan’s report");
+    await expect(said).toContainText("scan it again in 60 minutes.");
+    // It would only lead to the page the person is on.
+    await expect(said.getByRole("link")).toHaveCount(0);
+    await expect(again).toBeFocused();
+    expect(page.url()).toBe(report);
+    const [words] = await textColours(page, ".scan-problem p");
+    expect(contrast(words!.colour, words!.ground)).toBeGreaterThanOrEqual(7);
+  });
+
+  test("an address whose scan is still going is watched, not started again", async ({ page }) => {
+    await scan(page, "https://stuck.test/still-going");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    const first = idFrom(page);
+    await scan(page, "https://stuck.test/still-going");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
     expect(idFrom(page)).toBe(first);
   });
 
@@ -313,6 +419,243 @@ test.describe("scan flow", () => {
     expect(new Set(tokens).size).toBe(2);
   });
 
+  test("asks Cloudflare for nothing until the scan box is used, so nothing it shows moves a page being read", async ({
+    page,
+  }) => {
+    const asked = await botCheckThatAsks(page);
+    for (const path of ["/", "/no-such-page/"]) {
+      await page.goto(path);
+      const form = page.getByRole("form", { name: "Scan a page" });
+      const address = form.getByLabel("Address of the page to scan");
+      // Tabbing through the box isn't using it.
+      await address.focus();
+      await page.keyboard.press("Tab");
+      await page.waitForLoadState("networkidle");
+      expect(asked, `${path} before the box is used`).toEqual([]);
+      await expect(form.locator(".bot-check")).toBeEmpty();
+
+      await address.fill("https://example.com/typed");
+      await expect(form.getByRole("button", { name: "I am a person" })).toBeVisible();
+      expect(asked, `${path} once it is`).toHaveLength(1);
+      asked.length = 0;
+    }
+  });
+
+  test("Scan again asks Cloudflare for nothing until it is pressed", async ({ page }) => {
+    const asked = await botCheckThatAsks(page);
+    await page.goto(`/r/?id=${presets.failed["load-failed"]}`);
+    const again = page.getByRole("button", { name: "Scan again" });
+    await again.focus();
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual([]);
+
+    await again.click();
+    await page.getByRole("button", { name: "I am a person" }).click();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(asked).toHaveLength(1);
+  });
+
+  test("says the scanner can't be reached when the connection stalls, and lets the person try again", async ({
+    page,
+  }) => {
+    const stalled = `${API}/v1/audits`;
+    // Never answered, as on a connection that has died without closing.
+    await page.route(stalled, () => {});
+    await page.clock.install();
+    const sent = page.waitForRequest(stalled);
+    await scan(page, "https://example.com/stalled");
+    await sent;
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    await page.clock.runFor(SUBMIT_DEADLINE_MS);
+    await expect(page.locator("#scan-problem")).toContainText("The scan didn’t start.");
+    await expect(page.locator("#scan-problem")).toContainText(SCAN_UNREACHABLE);
+
+    await page.unroute(stalled);
+    await heroBox(page).getByRole("button", { name: "Scan" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+  });
+
+  test("waits for as long as it takes to tick Cloudflare's box, and says it has to be ticked", async ({ page }) => {
+    await botCheckThatAsks(page);
+    await page.clock.install();
+    await scan(page, "https://example.com/slow-to-tick");
+    const tick = heroBox(page).getByRole("button", { name: "I am a person" });
+    await expect(tick).toBeVisible();
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    // Well past the wait for a token that nobody has to do anything for.
+    await page.clock.runFor(5 * 60_000);
+    await expect(page.locator("#scan-problem")).toBeEmpty();
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+
+    await tick.click();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+  });
+
+  test("what the form says once Cloudflare's box is ticked is what is scanned", async ({ page }) => {
+    const sent = scansSent(page);
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/before-the-tick");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await heroBox(page).getByLabel("Address of the page to scan").fill("https://shop.test/after-it");
+    await heroBox(page).getByLabel("Also check up to 4 more pages from this site").check();
+
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/check/\\?id=${UUID}$`));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ url: "https://shop.test/after-it", pages: 5 });
+  });
+
+  test("an address emptied while Cloudflare's box waits is asked for, and the tick isn't wasted", async ({ page }) => {
+    const sent = scansSent(page);
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/emptied");
+    const address = heroBox(page).getByLabel("Address of the page to scan");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await address.fill("");
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+    await expect(page.locator("#scan-problem")).toHaveText("Enter the address of the page to scan.");
+    await expect(address).toBeFocused();
+    expect(sent).toEqual([]);
+
+    await address.fill("https://example.com/filled-again");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(sent.map((body) => body.url)).toEqual(["https://example.com/filled-again"]);
+  });
+
+  test("the button is busy until the scan's own page is there, and starts nothing more meanwhile", async ({ page }) => {
+    const sent = scansSent(page);
+    const next = await holdScanPage(page);
+    await scan(page, "https://example.com/slow-to-open");
+    await next.asked;
+    const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    await heroBox(page).getByLabel("Address of the page to scan").press("Enter");
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    next.arrive();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(sent).toHaveLength(1);
+  });
+
+  test("once the scan has started, nobody is told to tick Cloudflare's box for it again", async ({ page }) => {
+    await botCheckThatAsks(page);
+    const next = await holdScanPage(page);
+    await scan(page, "https://example.com/ticked-once");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+    await next.asked;
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+
+    next.arrive();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+  });
+
+  test("back on the page as the browser kept it, another scan can be started", async ({ page }) => {
+    const sent = scansSent(page);
+    const next = await holdScanPage(page);
+    // By the header's link: the browser follows it itself, so the router has nothing to go back to.
+    await page.goto("/");
+    await page.getByRole("banner").getByRole("link", { name: "Scan a page" }).click();
+    await expect(page).toHaveURL(/#scan-url$/);
+    const address = heroBox(page).getByLabel("Address of the page to scan");
+    await address.fill("https://example.com/first");
+    await address.press("Enter");
+    await next.asked;
+    const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    // The scan's page was loaded in full, so this one never heard it open; then Back. A browser
+    // under test keeps no pages, so the event it would send is sent for it.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(button).not.toHaveAttribute("aria-disabled");
+    await expect(heroBox(page).getByRole("status")).toBeEmpty();
+    await address.fill("https://example.com/second");
+    await button.click();
+    await expect
+      .poll(() => sent.map((body) => body.url))
+      .toEqual(["https://example.com/first", "https://example.com/second"]);
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    next.arrive();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+  });
+
+  test("a bot check that fails with its box up lets the scan go on, to be answered by the scanner", async ({
+    page,
+  }) => {
+    await botCheckThatAsks(page, "error-callback");
+    await scan(page, "https://example.com/widget-fails");
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+    await expect(page.locator("#scan-problem")).toContainText("couldn't confirm that a person started this scan");
+    await expect(heroBox(page).getByRole("status")).toBeEmpty();
+    // The next scan isn't told to tick a box that failed.
+    await page.route(`${API}/v1/audits`, () => {});
+    await heroBox(page).getByRole("button", { name: "Scan" }).click();
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+  });
+
+  test("a bot check that couldn't load is asked for again with the next scan", async ({ page }) => {
+    let blocked = true;
+    let asked = 0;
+    await page.route(BOT_CHECK_SCRIPT, (route) => {
+      asked += 1;
+      return blocked ? route.abort("connectionfailed") : route.continue();
+    });
+    await scan(page, "https://example.com/blocked-then-back");
+    await expect(page.locator("#scan-problem")).toContainText("couldn't confirm that a person started this scan");
+    const before = asked;
+
+    // Typing doesn't ask: a browser that blocks Cloudflare would ask again at every letter.
+    blocked = false;
+    await heroBox(page).getByLabel("Address of the page to scan").pressSequentially("/typed");
+    await page.waitForLoadState("networkidle");
+    expect(asked).toBe(before);
+
+    await heroBox(page).getByRole("button", { name: "Scan" }).click();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(asked).toBe(before + 1);
+  });
+
+  test("somebody who leaves while their scan is being sent isn't pulled back to it", async ({ page }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(`${API}/v1/audits`, async (route) => {
+      await answered;
+      // The page may have dropped the request by now, which is what it should do.
+      await route.continue().catch(() => {});
+    });
+    await scan(page, "https://example.com/left-behind");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    const dropped = page.waitForEvent("requestfailed", (request) => request.url() === `${API}/v1/audits`);
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(/\/privacy\/$/);
+    answer();
+    await dropped;
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/\/privacy\/$/);
+  });
+
+  test("somebody who leaves before ticking Cloudflare's box starts no scan", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") sent.push(request.url());
+    });
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/never-ticked");
+    // The box answers late, after the page that asked has gone.
+    const tick = await heroBox(page).getByRole("button", { name: "I am a person" }).elementHandle();
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(/\/privacy\/$/);
+    await tick?.evaluate((button) => (button as HTMLButtonElement).click());
+    await page.waitForLoadState("networkidle");
+    expect(sent).toEqual([]);
+    await expect(page).toHaveURL(/\/privacy\/$/);
+  });
+
   test("the page for an unknown address has its own scan box", async ({ page }) => {
     const response = await page.goto("/no-such-page/");
     expect(response?.status()).toBe(404);
@@ -327,7 +670,7 @@ test.describe("scan flow", () => {
     await scan(page, "https://example.com/down");
     const problem = page.locator("#scan-problem");
     await expect(problem).toContainText(
-      "WCAG Checker's scanner can't be reached right now. The scan didn’t start. Try again in a few minutes.",
+      "The scan didn’t start. WCAG Checker's scanner can't be reached right now. Check your connection and try again. If that doesn't help, the scanner is down, so try again later.",
     );
 
     // A progress page whose scanner goes away says the same once it has retried.
@@ -366,6 +709,37 @@ test.describe("scan flow", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(heading).toHaveText("Scanning a page");
     await expect(heading).toBeFocused();
+  });
+
+  test("a moment's trouble while a scan is watched doesn't end the wait: the report still opens", async ({ page }) => {
+    // The database waking up answers 503 for a second or two. The second and third asks get it.
+    let asks = 0;
+    await page.route(`${API}/v1/audits/*`, async (route) => {
+      asks += 1;
+      if (asks !== 2 && asks !== 3) return route.continue();
+      await route.fulfill({
+        status: 503,
+        headers: { "Access-Control-Allow-Origin": "http://127.0.0.1:3101" },
+        json: { error: "unavailable", message: "Try again later." },
+      });
+    });
+    await recordLiveRegion(page);
+    await scan(page, "https://example.com/a-moments-trouble");
+    await expect(page).toHaveURL(new RegExp(`/r/\\?id=${UUID}$`), { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fix groups fixture");
+    expect(asks).toBeGreaterThan(3);
+    expect((await liveSaid(page)).join(" ")).not.toContain("unavailable");
+  });
+
+  test("says when a report can be opened, once too much has been sent, on a scan's and a check's page", async ({
+    page,
+  }) => {
+    for (const path of ["/r/", "/scan/", "/check/"]) {
+      await page.goto(`${path}?id=${presets["rate-limited"]}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Too many requests for now");
+      await expect(page.locator(".unavailable")).toContainText("Try again in 40 minutes.");
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    }
   });
 
   test("after Try again fails as well, the heading saying so is a new one with focus, so it is read out", async ({
@@ -407,7 +781,7 @@ test.describe("scan flow", () => {
     const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
     const before = await button.boundingBox();
     await scan(page, "https://example.com/slow-to-start");
-    await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
     expect(await button.boundingBox()).toEqual(before);
     answer();
     await expect(page).toHaveURL(/\/scan\//);
@@ -429,8 +803,9 @@ test.describe("scan flow", () => {
       });
       await page.goto("/");
       const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
-      await scan(page, "https://example.com/slow-to-start");
-      await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+      // An address of its own: the mock would answer another test's with that test's scan.
+      await scan(page, `https://example.com/slow-to-start-at-${width}`);
+      await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
       // Still named "Scan" for a screen reader, with nothing of the word left to see.
       await expect(button).toHaveAccessibleName("Scan");
       const drawn = await button.evaluate((el) => {
@@ -505,6 +880,22 @@ test.describe("scan flow", () => {
     await openFirstFinding(page, "failed");
     await expect(page.locator(".detail-where h3")).toHaveText("Where it is on the page, 320 pixels wide");
     await expect(page.locator(".detail-where img")).toHaveAttribute("src", /\/screenshot-320$/);
+  });
+
+  test("says a screenshot couldn't be loaded, in words, wherever it would have been", async ({ page }) => {
+    // The scanner refuses a screenshot when one address asks for too many, and deletes them after a week.
+    await page.route(/\/screenshot(-320)?$/, (route) => route.fulfill({ status: 429, body: "{}" }));
+    const problem = "The screenshot couldn’t be loaded. Reload the page to try again.";
+    await page.goto(`/r/?id=${presets.done.reflow}`);
+    await expect(page.getByTestId("report-band").getByText(problem)).toBeVisible();
+
+    await page.getByRole("navigation", { name: "In this report" }).getByRole("link", { name: "Narrow screen" }).click();
+    await expect(page.locator("#reflow").getByText(problem)).toBeVisible();
+
+    await page.getByTestId("reflow-counts").getByRole("link", { name: "2 failures" }).click();
+    await openFirstFinding(page, "failed");
+    await expect(page.locator(".detail-where").getByText(problem)).toBeVisible();
+    await expect(page.locator("article.report img")).toHaveCount(0);
   });
 
   test("shows the page's headings and landmarks on the Page structure tab", async ({ page }) => {
@@ -666,3 +1057,57 @@ test.describe("scan flow", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 });
+
+// Forced colours paint a transparent border like any other, so a mark hidden by making its border
+// transparent shows: until December 2026 the unticked box had its tick, and nobody using Windows
+// high contrast could tell whether they had asked for more pages. In a light and a dark theme, as
+// in states.spec.ts, and in the site's own colours.
+for (const [look, colorScheme, forcedColors] of [
+  ["the site's own colours", "light", "none"],
+  ["forced colours, light theme", "light", "active"],
+  ["forced colours, dark theme", "dark", "active"],
+] as const) {
+  test.describe(`the scan box's marks, in ${look}`, () => {
+    test.use({ colorScheme });
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ forcedColors });
+      await page.goto("/");
+    });
+
+    test("the tick is there only while the box is ticked", async ({ page }) => {
+      const checkbox = heroBox(page).getByRole("checkbox");
+      await checkbox.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      const box = (await checkbox.boundingBox())!;
+      // The middle of the drawn box, inside its edge.
+      const middle = { x: box.x + box.width / 2 - 7, y: box.y + box.height / 2 - 7, width: 14, height: 14 };
+      // Ticked, the site's own colours fill the box, so the empty box is what the tick is told from.
+      const ground = await groundOf(page);
+      await expect(checkbox).not.toBeChecked();
+      expect(await inkIn(page, middle, ground)).toBe(0);
+      await checkbox.check();
+      expect(await inkIn(page, middle, ground)).toBeGreaterThan(0.1);
+      await checkbox.uncheck();
+      expect(await inkIn(page, middle, ground)).toBe(0);
+    });
+
+    test("the ring of a scan starting keeps its gap, so it can be seen to turn", async ({ page }) => {
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(`${API}/v1/audits`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await scan(page, `https://example.com/ring-${colorScheme}-${forcedColors}`);
+      await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+      const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+      const box = (await button.boundingBox())!;
+      const ground = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
+      // A screenshot shows the ring where its turn starts: the gap at the top. It is a rem across.
+      const at = (y: number) => ({ x: box.x + box.width / 2 - 2, y: box.y + box.height / 2 + y, width: 4, height: 2 });
+      expect(await inkIn(page, at(-8), ground)).toBe(0);
+      expect(await inkIn(page, at(6), ground)).toBeGreaterThan(0.5);
+      answer();
+      await expect(page).toHaveURL(/\/scan\//);
+    });
+  });
+}

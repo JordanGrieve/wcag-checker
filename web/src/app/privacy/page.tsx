@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ContactEmail } from "@/components/ContactEmail";
 import { RuledRows, type RuledRow } from "@/components/RuledRows";
 import { ButtonLink } from "@/components/ui/Button";
 import {
@@ -43,7 +44,7 @@ const KEPT: Kept[] = [
   },
   {
     what: "The scanner’s logs",
-    note: "Each page scanned and, if a request fails with an error, the IP address it came from.",
+    note: "The site of each page scanned and, if a request fails with an error, the IP address it came from.",
     days: LOGS_KEPT_DAYS,
   },
 ];
@@ -61,14 +62,14 @@ const SCANNING: RuledRow[] = [
     detail: (
       <>
         It holds the page&rsquo;s address, what was found and the screenshots. It doesn&rsquo;t say who asked for it. To
-        have one deleted sooner, email its link to <Email />.
+        have one deleted sooner, email its link to <ContactEmail />.
       </>
     ),
   },
   {
     title: "Your IP address",
     detail:
-      "Or, for IPv6, the network it is part of. It’s counted against the limits on scans an hour and a day, from each address and each network.",
+      "Or, for IPv6, the network it is part of. It’s counted against the limits on scans, and on how much is downloaded, from each address and each network.",
   },
   {
     title: "What we don’t do",
@@ -86,7 +87,7 @@ const PROCESSORS: RuledRow[] = [
   },
   {
     title: "Google Cloud",
-    detail: "Runs the scanner, in London, and keeps its logs.",
+    detail: "Runs the scanner, in London, and keeps its logs, which may be stored outside the UK.",
     link: { href: "https://cloud.google.com/terms/cloud-privacy-notice", words: "Google Cloud’s privacy notice" },
   },
   {
@@ -100,7 +101,7 @@ const PROCESSORS: RuledRow[] = [
   {
     title: "Cloudflare Turnstile",
     detail:
-      "Checks that a person, not a script, is starting a scan. It sees your IP address and some details of your browser.",
+      "Checks that a person, not a script, is starting a scan. It loads once you type in or tick the scan form, or press Scan again, and sees your IP address and some details of your browser.",
     link: {
       href: "https://www.cloudflare.com/turnstile-privacy-policy/",
       words: "Cloudflare’s privacy notice for Turnstile",
@@ -132,10 +133,6 @@ const RIGHTS: RuledRow[] = [
     },
   },
 ];
-
-function Email() {
-  return <a href={`mailto:${PRIVACY_CONTACT}`}>{PRIVACY_CONTACT}</a>;
-}
 
 // Wording as HANDOFF §10, as everywhere: plain, no verdicts. Each fact is in lib/privacy.ts, and
 // its numbers are checked against the scanner's settings (tests/unit/privacy.test.ts).
@@ -195,8 +192,9 @@ export default function Privacy() {
             <h2 id="others-heading">Who else handles it</h2>
             <p className="band-lead">
               These companies only provide their service, under their own data protection terms. Vercel and Cloudflare
-              serve visitors from all over the world, so your request may be handled outside the UK, under the
-              safeguards in those terms. Nothing is shared with anyone else.
+              serve visitors from all over the world, and Google Cloud doesn&rsquo;t keep logs in one country, so some
+              of this may be handled outside the UK, under the safeguards in those terms. Nothing is shared with anyone
+              else.
             </p>
           </div>
           <RuledRows rows={PROCESSORS} />

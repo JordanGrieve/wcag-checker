@@ -264,10 +264,10 @@ function LoadedReport({
             back={{
               href: `${hrefFor({ ...view, tab: findingTab })}#${rowLinkId(open.anchor)}`,
               label: TAB_LABELS[findingTab],
-              // The list's tab first (the address keeps the finding for now); the link then goes to the row.
-              onClick: () => {
-                if (view.tab !== findingTab) onViewChange({ ...view, tab: findingTab });
-              },
+              // The list's tab first (the address keeps the finding for now); the link then goes to the
+              // row. Every time, not only when the tab changes: this also writes the address as the
+              // link has it, without a tag such as ?utm_source=, or following it would load the page again.
+              onClick: () => onViewChange({ ...view, tab: findingTab }),
             }}
           />
         )}

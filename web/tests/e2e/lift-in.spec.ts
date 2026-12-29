@@ -3,17 +3,16 @@
 // as the page opens, printed, with reduced motion (2.3.3) or without JavaScript, everything
 // shows as it is; and nothing focused or linked to is left under the header (2.4.11, 2.4.12).
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { started } from "../started";
 
 const opacity = (part: Locator) => part.evaluate((el) => getComputedStyle(el).opacity);
 const lifted = (part: Locator) => part.evaluate((el) => getComputedStyle(el).translate);
 
-/** Opens the landing page and waits for its scripts to start (the header measures itself first). */
+/** Opens the landing page and waits for its scripts to start. */
 async function open(page: Page, height = 800) {
   await page.setViewportSize({ width: 1280, height });
   await page.goto("/");
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--header-now")))
-    .not.toBe("");
+  await started(page);
 }
 
 test.describe("with motion", () => {
@@ -125,9 +124,25 @@ test.describe("as a page opens", () => {
     "/example/audit/",
     "/no-such-page/",
   ]) {
-    test(`${path}: what is in view rises into place, and ends in place`, async ({ page }) => {
+    test(`${path}: what is in view rises into place, readable all the way, and ends in place`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
+      // How see-through each part in view is as its rise begins, and through the wait before it (the
+      // same first keyframe). Faded in, the hero counted as shown a second after it could have been.
+      // Not those below the window: they are hidden until they scroll up into it, and one can be by
+      // the time its rise is told of.
+      await page.addInitScript(() => {
+        const starts: string[] = [];
+        Object.assign(window, { starts });
+        document.addEventListener("animationstart", (event) => {
+          const part = event.target as Element;
+          if (event.animationName !== "lift-in" || part.getBoundingClientRect().top >= window.innerHeight) return;
+          starts.push(getComputedStyle(part).opacity);
+        });
+      });
       await page.goto(path);
+      const starts = () => page.evaluate(() => (window as unknown as { starts: string[] }).starts);
+      await expect.poll(async () => (await starts()).length).toBeGreaterThan(0);
+      expect(new Set(await starts())).toEqual(new Set(["1"]));
       const first = page.locator("[data-lift]").first();
       await expect(first).toBeInViewport();
       expect(await riseOf(first)).toBe("lift-in");

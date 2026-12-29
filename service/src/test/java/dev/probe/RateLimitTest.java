@@ -224,6 +224,43 @@ class RateLimitTest {
         assertThat(db.sql("SELECT count(*) FROM rate_limits").query(Long.class).single()).as("nothing counted").isZero();
     }
 
+    /**
+     * The refusals made before the controller runs carry the CORS headers too. Without them a
+     * browser hides the answer from the viewer, which then says the scanner can't be reached
+     * instead of how long to wait (December 2026).
+     */
+    @Test
+    void theViewerCanReadARefusalMadeBeforeTheController() throws Exception {
+        String huge = JSON.writeValueAsString(java.util.Map.of("url", newPage(), "turnstileToken", "x".repeat(9000)));
+        HttpResponse<String> tooBig = http.send(fromTheViewer("/v1/audits")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(huge))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(tooBig.statusCode()).isEqualTo(413);
+        assertThat(tooBig.headers().firstValue("Access-Control-Allow-Origin")).hasValue(VIEWER);
+
+        // 30 screenshots a minute by default: 61 requests are over it even when a new minute
+        // starts halfway.
+        HttpResponse<String> limited = null;
+        for (int i = 0; i < 61 && (limited == null || limited.statusCode() != 429); i++) {
+            limited = http.send(fromTheViewer("/v1/audits/nothing/screenshot").build(), HttpResponse.BodyHandlers.ofString());
+        }
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(limited.headers().firstValue("Access-Control-Allow-Origin")).hasValue(VIEWER);
+        assertThat(limited.headers().firstValue("Access-Control-Expose-Headers")).hasValue("Retry-After");
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+    }
+
+    /** The viewer's address in application.properties' probe.api.allowed-origins. */
+    private static final String VIEWER = "http://localhost:3000";
+
+    private HttpRequest.Builder fromTheViewer(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(30))
+                .header("X-Forwarded-For", "203.0.113.15")
+                .header("Origin", VIEWER);
+    }
+
     /** Every answer tells the browser not to guess its type, and to send no referrer from it. */
     @Test
     void answersCarryTheShieldHeaders() throws Exception {

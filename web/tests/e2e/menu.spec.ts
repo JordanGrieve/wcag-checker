@@ -2,6 +2,8 @@
 // fill the window, sliding in from the right, and the page behind is inert. On a wide window
 // the links show as they are.
 import { expect, test, type Page } from "@playwright/test";
+import { endSlide, holdSlide } from "../slides";
+import { started } from "../started";
 
 const site = (page: Page) => page.getByRole("navigation", { name: "Site" });
 const menu = (page: Page) => site(page).getByRole("button", { name: "Menu" });
@@ -133,6 +135,40 @@ test.describe("site menu animation", () => {
     await menu(page).click();
     await expect.poll(() => panel(page).evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThanOrEqual(390);
     await expect(panel(page)).toBeHidden();
+  });
+
+  test("keeps focus in sight when Tab is pressed as it shuts", async ({ page }) => {
+    // Its links are drawn until the slide out ends: one that took focus would then take it away.
+    await page.goto("/example/");
+    await started(page);
+    await menu(page).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => panel(page).evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
+    await holdSlide(page, "#site-menu");
+    await page.keyboard.press("Enter");
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Tab");
+    expect(await panel(page).isVisible(), "still sliding out as Tab is pressed").toBe(true);
+    await endSlide(page, "#site-menu");
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator(":focus")).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+
+    // Shut on a narrow window, its links still work once the window is wide.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const link = site(page).getByRole("link", { name: "Example report" });
+    await link.focus();
+    await expect(link).toBeFocused();
+  });
+
+  test("leaves focus on the button when the link chosen is the page you are on", async ({ page }) => {
+    await page.goto("/example/");
+    await menu(page).click();
+    const link = site(page).getByRole("link", { name: "Example report" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toBeHidden();
+    await expect(menu(page)).toBeFocused();
   });
 
   test("never scrolls sideways while its links slide in, so a phone shows no scroll indicator", async ({ page }) => {

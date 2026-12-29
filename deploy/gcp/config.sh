@@ -56,6 +56,22 @@ LAST_IMAGE_FILE="$(dirname "${BASH_SOURCE[0]}")/.last-image"
 # Every gcloud command names the project, so your default gcloud project is never changed.
 gc() { gcloud --project="$PROJECT_ID" "$@"; }
 
+# Calls a Google REST API that gcloud has no GA command for: rest <method> <url> [json body].
+# Your gcloud login's token reaches curl on stdin (-H @-), never as an argument: arguments show in
+# the process list to anyone on the machine. printf is a shell builtin, so it starts no process of
+# its own.
+rest() {
+  local method="$1" url="$2" body="${3:-}" token
+  token=$(gcloud auth print-access-token) || return 1
+  if [ -n "$body" ]; then
+    printf 'Authorization: Bearer %s\n' "$token" |
+      curl -fsS -X "$method" -H @- -H "Content-Type: application/json" "$url" -d "$body"
+  else
+    printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -X "$method" -H @- "$url"
+  fi
+}
+MONITORING="https://monitoring.googleapis.com/v3/projects/$PROJECT_ID"
+
 # The image the deploy scripts use: exactly the one last pushed, by digest.
 last_image() {
   if [ ! -s "$LAST_IMAGE_FILE" ]; then

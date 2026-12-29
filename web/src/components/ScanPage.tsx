@@ -16,10 +16,11 @@ import { SiteLink } from "./ui/SiteLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { EXAMPLE_PATH, permalinkHref, scanHref } from "@/lib/links";
-import { auditViewPage, failureCode, getAudit, progressStep, type Audit } from "@/lib/scan-api";
+import { auditViewPage, failureCode, getAudit, progressStep, type Audit, type NoAnswer } from "@/lib/scan-api";
 import { reportTitle, shownAddress } from "@/lib/overview";
 import { REPORT_KEPT_DAYS } from "@/lib/privacy";
 import { pollAudit } from "@/lib/scan-poll";
+import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
 import type { ViewPage } from "@/lib/view-page";
 import {
   SCAN_FAILURES,
@@ -29,6 +30,8 @@ import {
   SCAN_STOPS,
   SCAN_UNAVAILABLE,
   SCAN_UNREACHABLE,
+  VIEW_LIMITED_HEADING,
+  viewLimitedText,
 } from "@/lib/words";
 import { ReportView } from "./ReportView";
 import { useViewState } from "./useAddress";
@@ -36,6 +39,7 @@ import { useBotCheck } from "./useBotCheck";
 import { useDocumentTitle } from "./useDocumentTitle";
 import { Button, ButtonLink } from "./ui/Button";
 import { ScanBand, ScanCount } from "./ScanBand";
+import { ScansClosed } from "./ScansClosed";
 import { Pause } from "./ui/Pause";
 import { Unavailable } from "./ui/Unavailable";
 import { ScanProblemAlert, useScanSubmit } from "./useScanSubmit";
@@ -49,13 +53,20 @@ type State =
   | { kind: "progress"; audit: Audit }
   | { kind: "done"; audit: Audit; page: ViewPage }
   | { kind: "failed"; audit: Audit }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  | { kind: "unavailable" }
-  | { kind: "gave-up" }
-  | { kind: "unexpected"; status: number };
+  | NoAnswer
+  | { kind: "gave-up" };
 
-export function ScanPage({ api, mode }: { api: string | null; mode: Mode }) {
+export function ScanPage({
+  api,
+  closed = SCAN_CLOSED,
+  mode,
+}: {
+  api: string | null;
+  /** Why there is no `api`, when the scanner is shut for now rather than not open yet. */
+  closed?: ScanClosed | null;
+  mode: Mode;
+}) {
+  if (closed !== null) return <ScansClosed closed={closed} />;
   if (api === null) {
     return (
       <ScanBand>
@@ -247,6 +258,8 @@ function headingText(state: State, mode: Mode): string {
       return "The scanner can’t be reached";
     case "unavailable":
       return SCAN_UNAVAILABLE.heading;
+    case "rate-limited":
+      return VIEW_LIMITED_HEADING;
     case "gave-up":
       return "The scan is taking longer than it should";
     case "unexpected":
@@ -304,14 +317,20 @@ function Body({ state, api, id, onTryAgain }: { state: State; api: string; id: s
     case "unreachable":
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
-          {SCAN_UNREACHABLE} It may be down for a moment, so try again in a few minutes. Meanwhile you can{" "}
-          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+          {SCAN_UNREACHABLE} Meanwhile you can <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "unavailable":
       return (
         <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
           {SCAN_UNAVAILABLE.text} <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+        </Unavailable>
+      );
+    case "rate-limited":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          {viewLimitedText(state.retryAfterSeconds, state.limit)}{" "}
+          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
         </Unavailable>
       );
     case "gave-up":
@@ -376,7 +395,7 @@ function Step({
         {note !== undefined && (
           <>
             {" "}
-            <span className="scan-step-note">{note}</span>
+            <span>{note}</span>
           </>
         )}
         {reason !== undefined && (
@@ -431,7 +450,7 @@ function Failed({ audit, api }: { audit: Audit; api: string }) {
             </li>
           ))}
         </ol>
-        <ScanAgain api={api} url={audit.url}>
+        <ScanAgain api={api} audit={audit}>
           <ButtonLink href="/" variant="on-deep">
             Scan a different address
           </ButtonLink>
@@ -447,10 +466,13 @@ function Failed({ audit, api }: { audit: Audit; api: string }) {
   );
 }
 
-/** "Scan again": sends the same address again, saying next to the button if the scanner refuses. */
-function ScanAgain({ api, url, children }: { api: string; url: string; children?: React.ReactNode }) {
+/**
+ * "Scan again": sends the same address again, saying next to the button if the scanner refuses, or
+ * if this report is the newest it will give for now (one scan of an address an hour).
+ */
+function ScanAgain({ api, audit, children }: { api: string; audit: Audit; children?: React.ReactNode }) {
   const [botSlot, botCheck, botAsks] = useBotCheck();
-  const { start, problem, busy, answers } = useScanSubmit(api, botCheck);
+  const { start, problem, asking, busy, answers } = useScanSubmit(api, botCheck, audit.id);
   return (
     <div className="scan-again">
       <p className="scan-actions">
@@ -459,7 +481,7 @@ function ScanAgain({ api, url, children }: { api: string; url: string; children?
           variant="primary"
           aria-disabled={busy ? true : undefined}
           aria-describedby={problem === null ? undefined : "scan-again-problem"}
-          onClick={() => void start(url)}
+          onClick={() => void start(() => ({ typed: audit.url, pages: 1 }))}
         >
           {busy ? "Starting the scan…" : "Scan again"}
         </Button>
@@ -468,6 +490,7 @@ function ScanAgain({ api, url, children }: { api: string; url: string; children?
         id="scan-again-problem"
         problem={problem}
         answers={answers}
+        asking={asking}
         busy={busy}
         botSlot={botSlot}
         botAsks={botAsks}
@@ -500,7 +523,7 @@ function ScanReport({
       onViewChange={changeView}
       hrefFor={hrefFor}
       fragment={fragment}
-      actions={<ScanAgain api={api} url={audit.url} />}
+      actions={<ScanAgain api={api} audit={audit} />}
     />
   );
 }

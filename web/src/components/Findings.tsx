@@ -28,6 +28,7 @@ import {
   type Filters,
   type Tab,
   type TabCount,
+  findingSubject,
 } from "@/lib/findings";
 import { useRef } from "react";
 import { describeElement, elementNoun } from "@/lib/element";
@@ -51,17 +52,18 @@ import {
   plural,
   probeLabel,
   probeName,
+  quoted,
   ruleFoundHeading,
-  ruleHelpLinkText,
   ruleUndecided,
   unavailableFixReason,
   TAB_LABELS,
 } from "@/lib/words";
 import { Accordion, type AccordionItem } from "./Accordion";
-import { ColourValue, ElementCode, quoted } from "./Bits";
+import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
+import { RuleHelpLink } from "./RuleHelpLink";
 import { Swatch } from "./Swatch";
 import { Button } from "./ui/Button";
 import { Pause } from "./ui/Pause";
@@ -289,10 +291,9 @@ function findingItem(
   const item = entry.item;
   const shot = shotFor(item.finding, report, imageUrl, reflowImageUrl);
   const about = item.finding.about;
-  const subject =
-    item.kind === "rule" ? `${item.finding.rule} on ${describeElement(item.finding)}` : quoted(item.finding.text);
-  const name = item.kind === "rule" ? item.finding.description : quoted(item.finding.text);
-  const kind = capitalised(item.kind === "rule" ? describeElement(item.finding) : elementNoun(item.finding));
+  const subject = findingSubject(item);
+  const name = item.kind === "rule" ? item.finding.description : subject;
+  const kind = capitalised(item.kind === "rule" ? subject : elementNoun(item.finding));
   const measure = measured(entry);
   return {
     key: entry.key,
@@ -319,7 +320,12 @@ function findingItem(
         <FindingBrief entry={entry} subject={subject} />
         <p className="finding-more">
           <a className="target-link" href={`#${entry.anchor}`}>
-            See the whole finding<span className="visually-hidden">: {subject}</span>
+            See the whole finding
+            {/* What is wrong too: one element can have several findings. */}
+            <span className="visually-hidden">
+              : {name}
+              {item.kind === "rule" && `, ${subject}`}
+            </span>
           </a>
         </p>
       </div>
@@ -333,9 +339,7 @@ function findingItem(
           Affects {about.affects}. Usually fixed by: {ownersWords(about.owners).toLowerCase()}. Level {entry.level}.
         </p>
         <RowEvidence entry={entry} />
-        <div className="finding-crop">
-          <Crop box={item.finding.box} evidence={shot.evidence} imageUrl={shot.imageUrl} subject={subject} />
-        </div>
+        <Crop box={item.finding.box} evidence={shot.evidence} imageUrl={shot.imageUrl} subject={subject} />
       </div>
     ),
   };
@@ -408,9 +412,7 @@ function FindingBrief({ entry, subject }: { entry: Entry; subject: string }) {
           )}
           {item.state === "needs-human" && <p>{ruleUndecided(f.probe)}</p>}
           <p>
-            <a href={f.helpUrl} className="target-link">
-              {ruleHelpLinkText(f.probe, f.rule, f.helpUrl)}
-            </a>
+            <RuleHelpLink probe={f.probe} rule={f.rule} helpUrl={f.helpUrl} />
           </p>
         </>
       );

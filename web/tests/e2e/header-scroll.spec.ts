@@ -2,6 +2,7 @@
 // on every width; on a short window it scrolls away with the page. Whatever is focused or
 // linked to is never left under it (2.4.11, 2.4.12).
 import { expect, test, type Page } from "@playwright/test";
+import { started } from "../started";
 
 // Without the slide, so where the header is can be read the moment it moves.
 test.use({ reducedMotion: "reduce" });
@@ -9,12 +10,19 @@ test.use({ reducedMotion: "reduce" });
 const top = (page: Page) => page.locator(".site-header").evaluate((h) => h.getBoundingClientRect().top);
 const bottom = (page: Page) => page.locator(".site-header").evaluate((h) => h.getBoundingClientRect().bottom);
 
-/** Opens a page and waits for the header's script to start (it measures the header first). */
+/** Opens a page and waits for the header's script to start. */
 async function open(page: Page, path: string) {
   await page.goto(path);
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--header-now")))
-    .not.toBe("");
+  await started(page);
+}
+
+/**
+ * Turns the wheel down, and waits for the page to get there: Safari's engine glides, and a turn
+ * back up part-way only makes it stop sooner, so the page would never have moved up.
+ */
+async function wheelDown(page: Page) {
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1200);
 }
 
 for (const viewport of [
@@ -25,7 +33,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await open(page, "/example/audit/");
     expect(await top(page)).toBe(0);
-    await page.mouse.wheel(0, 1200);
+    await wheelDown(page);
     await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
     await expect(page.locator("html")).toHaveAttribute("data-header", "hidden");
     await page.mouse.wheel(0, -200);
@@ -39,7 +47,7 @@ for (const viewport of [
 test("scrolls away with the page on a short window, so it never covers much of it", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 380 });
   await open(page, "/example/audit/");
-  await page.mouse.wheel(0, 1200);
+  await wheelDown(page);
   await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
   await page.mouse.wheel(0, -200);
   await page.waitForTimeout(200);
@@ -50,7 +58,7 @@ test("scrolls away with the page on a short window, so it never covers much of i
 test("comes back when focus moves into it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "/example/audit/");
-  await page.mouse.wheel(0, 1200);
+  await wheelDown(page);
   await expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
   await page.locator(".site-header .brand").focus();
   await expect.poll(() => top(page)).toBe(0);

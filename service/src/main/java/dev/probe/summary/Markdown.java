@@ -18,13 +18,25 @@ final class Markdown {
 
     private Markdown() {}
 
-    /** Page text: shortened, with every special character escaped. */
+    /** Page text: shortened, with every special character escaped and nothing GitHub makes live by itself. */
     static String text(String raw) {
         String flat = oneLine(raw);
-        if (flat.length() > MAX_TEXT_CHARS) {
-            flat = flat.substring(0, MAX_TEXT_CHARS) + "…";
+        // Counted in code points: an emoji is two of Java's chars, and half of one is no character.
+        if (flat.codePointCount(0, flat.length()) > MAX_TEXT_CHARS) {
+            flat = flat.substring(0, flat.offsetByCodePoints(0, MAX_TEXT_CHARS)) + "…";
         }
-        return escape(flat);
+        return inert(escape(flat));
+    }
+
+    /**
+     * Stops GitHub linking a bare address, notifying an @name or linking a #number. It looks for
+     * the last two after the backslashes are gone (checked with its own renderer), so an empty
+     * comment, which shows as nothing, splits them.
+     */
+    private static String inert(String escaped) {
+        return escaped.replaceAll("(?i)(www)\\.", "$1\\\\.")
+                .replace("://", "\\://")
+                .replaceAll("@(?=[A-Za-z0-9])|#(?=[0-9])", "$0<!-- -->");
     }
 
     /** Escaped but never shortened, for URLs and messages: a cut URL could name the wrong page. */

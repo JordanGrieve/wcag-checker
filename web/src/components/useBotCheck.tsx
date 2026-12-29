@@ -1,9 +1,13 @@
 "use client";
 
-// The Turnstile widget (lib/turnstile.ts) behind a scan button: renders it into `slot` once the
-// page is up, keeps the newest token, and hands it out for one scan. Each token works once, so
-// after every answer from the API the widget is reset for a fresh one. With no site key there is
-// no widget and every scan goes without a token.
+// The Turnstile widget (lib/turnstile.ts) behind a scan button: renders it into `slot`, keeps the
+// newest token, and hands it out for one scan. Each token works once, so after every answer from
+// the API the widget is reset for a fresh one. With no site key there is no widget and every scan
+// goes without a token.
+//
+// Nothing is asked of Cloudflare until somebody starts to use the button's form (`wake`) or sends
+// a scan. Before 28 December 2026 every visit loaded its script, to pages most people only read,
+// and when Cloudflare wanted its box ticked the box pushed the page down as it was being read.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tokenWaits } from "@/lib/token-wait";
 import { TURNSTILE_SCRIPT, TURNSTILE_SITE_KEY, loadTurnstile } from "@/lib/turnstile";
@@ -12,6 +16,8 @@ import { TURNSTILE_SCRIPT, TURNSTILE_SITE_KEY, loadTurnstile } from "@/lib/turns
 const TOKEN_WAIT_MS = 30_000;
 
 export interface BotCheck {
+  /** Loads the widget, so a token is ready by the time it's needed. Safe to call on every keystroke. */
+  wake(): void;
   /** A token for one scan, or null with no widget, or when none came (blocked, failed, too slow). */
   token(): Promise<string | null>;
   /** Spends the current token: the widget fetches another. Call after every answer from the API. */
@@ -27,6 +33,11 @@ export function useBotCheck(
   src: string = TURNSTILE_SCRIPT,
 ): [BotCheckSlot, BotCheck, boolean] {
   const [container, slot] = useState<HTMLDivElement | null>(null);
+  // The widget has been asked for. Back to false if its script doesn't load, so the next scan
+  // sent asks again (the network may be back); typing doesn't, or a browser that blocks
+  // Cloudflare would ask at every letter.
+  const [wanted, setWanted] = useState(false);
+  const notLoaded = useRef(false);
   // Cloudflare is showing its checkbox.
   const [asks, setAsks] = useState(false);
   const widget = useRef<string | null>(null);
@@ -34,18 +45,19 @@ export function useBotCheck(
   // The scans waiting for a token: each timer is cleared when the token comes, and a scan that
   // gave up waiting is taken off the list (lib/token-wait.ts).
   const [waits] = useState(() => tokenWaits(TOKEN_WAIT_MS));
-  // True once the script failed to load or the widget failed, until a token comes after all:
-  // a scan then goes at once without one rather than waiting.
+  // True once the widget failed, until a token comes after all: a scan then goes at once without
+  // one rather than waiting.
   const failed = useRef(false);
 
   const answer = useCallback((token: string | null) => waits.answer(token), [waits]);
 
   useEffect(() => {
-    if (siteKey === null || container === null) return;
+    if (siteKey === null || container === null || !wanted) return;
     let gone = false;
     loadTurnstile(src)
       .then((turnstile) => {
         if (gone) return;
+        notLoaded.current = false;
         const id = turnstile.render(container, {
           sitekey: siteKey,
           action: "scan",
@@ -60,8 +72,14 @@ export function useBotCheck(
             current.current = token;
             answer(token);
           },
-          "before-interactive-callback": () => setAsks(true),
-          "after-interactive-callback": () => setAsks(false),
+          "before-interactive-callback": () => {
+            setAsks(true);
+            waits.pause();
+          },
+          "after-interactive-callback": () => {
+            setAsks(false);
+            waits.resume();
+          },
           "expired-callback": () => {
             current.current = null;
           },
@@ -69,12 +87,17 @@ export function useBotCheck(
             failed.current = true;
             current.current = null;
             answer(null);
+            // It may fail with its box still up, and then never says the box has gone.
+            setAsks(false);
+            waits.resume();
           },
         });
         widget.current = id ?? null;
       })
       .catch(() => {
-        failed.current = true;
+        if (gone) return;
+        notLoaded.current = true;
+        setWanted(false);
         answer(null);
       });
     return () => {
@@ -83,12 +106,17 @@ export function useBotCheck(
       widget.current = null;
       current.current = null;
     };
-  }, [container, siteKey, src, answer]);
+  }, [container, siteKey, src, answer, wanted, waits]);
+
+  const wake = useCallback(() => {
+    if (!notLoaded.current) setWanted(true);
+  }, []);
 
   const token = useCallback((): Promise<string | null> => {
     if (siteKey === null) return Promise.resolve(null);
     if (current.current !== null) return Promise.resolve(current.current);
     if (failed.current) return Promise.resolve(null);
+    setWanted(true);
     return waits.wait();
   }, [siteKey, waits]);
 
@@ -97,5 +125,5 @@ export function useBotCheck(
     if (widget.current !== null) window.turnstile?.reset(widget.current);
   }, []);
 
-  return [slot, { token, reset }, asks];
+  return [slot, { wake, token, reset }, asks];
 }

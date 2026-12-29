@@ -36,27 +36,12 @@ UPTIME_CHECK="probe-api-health"
 # Never /actuator/health: it asks the database, and six places asking every 5 minutes kept Neon
 # awake until its free monthly allowance ran out (19 December 2026: no scans until the reset).
 UPTIME_PATH="/readyz"
-MONITORING="https://monitoring.googleapis.com/v3/projects/$PROJECT_ID"
 
 gcloud pubsub topics describe "$TOPIC" --project="$PROJECT_ID" > /dev/null 2>&1 || {
   echo "No topic $TOPIC: run 14-cost-stop.sh first." >&2
   exit 1
 }
 number=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
-token=$(gcloud auth print-access-token)
-
-# Calls the Monitoring or Service Usage REST API (notification channels have no GA gcloud command).
-# The token reaches curl on stdin (-H @-), never as an argument: arguments show in the process
-# list to anyone on the machine. printf is a shell builtin, so it starts no process of its own.
-rest() {
-  local method="$1" url="$2" body="${3:-}"
-  if [ -n "$body" ]; then
-    printf 'Authorization: Bearer %s\n' "$token" |
-      curl -fsS -X "$method" -H @- -H "Content-Type: application/json" "$url" -d "$body"
-  else
-    printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -X "$method" -H @- "$url"
-  fi
-}
 
 # The first "name" in a JSON answer: a resource's full name.
 first_name() {

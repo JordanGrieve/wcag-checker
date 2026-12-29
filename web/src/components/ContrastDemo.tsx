@@ -88,7 +88,7 @@ export function ContrastDemo() {
             </span>
           ))}
         </div>
-        <div className="button-row demo-buttons">
+        <div className="button-row">
           <Button size="large" onClick={() => reach(CONTRAST_AA)}>
             Smallest change for AA
           </Button>

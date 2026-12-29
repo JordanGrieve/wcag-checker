@@ -10,7 +10,7 @@ import { Button } from "./Button";
  */
 export function ClearFilters({ active, onClear }: { active: boolean; onClear: () => void }) {
   return (
-    <div className="field filter-clear">
+    <div className="field">
       <Button
         className="filter-clear-button"
         aria-disabled={active ? undefined : true}

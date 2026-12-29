@@ -65,10 +65,24 @@ public class AuditJobs {
     // ---- The API's side -------------------------------------------------------------------
 
     /**
-     * The body of a POST's answer: the audit's id and status, and the check it starts when more
-     * than one page was asked for ({@link Checks}), or null.
+     * The body of a POST's answer: the audit's id and status, the check it starts when more than
+     * one page was asked for ({@link Checks}) or null, and, when it is an earlier audit given
+     * again rather than a new one, how old that is ({@link Cached}), or null.
      */
-    public record Submitted(UUID id, String status, UUID check) {}
+    public record Submitted(UUID id, String status, UUID check, Cached cached) {}
+
+    /**
+     * How old the earlier audit (or check) a submit was answered with is, and how long until the
+     * same address starts a new one. Said in seconds from now, not as times, so a browser with a
+     * wrong clock still words them right.
+     */
+    public record Cached(long ageSeconds, long scanAgainSeconds) {
+
+        static Cached of(double ageSeconds, Duration window) {
+            long age = Math.max(0, (long) ageSeconds);
+            return new Cached(age, Math.max(1, window.toSeconds() - age));
+        }
+    }
 
     /**
      * The newest audit of this URL created within the cache window that has not failed, if any.
@@ -77,7 +91,7 @@ public class AuditJobs {
      */
     public Optional<Submitted> recent(String url) {
         return db.sql("""
-                SELECT id, status FROM audits
+                SELECT id, status, extract(epoch FROM now() - created_at) AS age FROM audits
                 WHERE url = :url
                   AND status <> 'failed'
                   AND created_at > now() - :windowMillis * interval '1 millisecond'
@@ -86,7 +100,8 @@ public class AuditJobs {
                 """)
                 .param("url", url)
                 .param("windowMillis", cacheWindow.toMillis())
-                .query((rs, row) -> new Submitted(rs.getObject("id", UUID.class), rs.getString("status"), null))
+                .query((rs, row) -> new Submitted(rs.getObject("id", UUID.class), rs.getString("status"), null,
+                        Cached.of(rs.getDouble("age"), cacheWindow)))
                 .optional();
     }
 
@@ -106,18 +121,19 @@ public class AuditJobs {
     }
 
     /**
-     * One audit as the API shows it. {@code report} is the stored JSON text, or null.
-     * The screenshots' bytes are not loaded here; {@code hasScreenshot} and
-     * {@code hasReflowScreenshot} say whether there are any.
+     * One audit as the API shows it. The report isn't loaded here, nor are the screenshots' bytes:
+     * {@code reportBytes} is how big the report is as JSON text (null when there is none; read it
+     * with {@link #report}), and {@code hasScreenshot} and {@code hasReflowScreenshot} say whether
+     * there are any.
      */
     public record Audit(UUID id, String url, String status, String stage, Instant createdAt, Instant finishedAt,
-            String failureCode, String failureMessage, String report, boolean hasScreenshot,
+            String failureCode, String failureMessage, Long reportBytes, boolean hasScreenshot,
             boolean hasReflowScreenshot, int attemptCount) {}
 
     public Optional<Audit> find(UUID id) {
         return db.sql("""
                 SELECT id, url, status, stage, created_at, finished_at, failure_code, failure_message,
-                       report::text AS report, screenshot IS NOT NULL AS has_screenshot,
+                       octet_length(report::text)::bigint AS report_bytes, screenshot IS NOT NULL AS has_screenshot,
                        reflow_screenshot IS NOT NULL AS has_reflow_screenshot, attempt_count
                 FROM audits WHERE id = :id
                 """)
@@ -131,10 +147,18 @@ public class AuditJobs {
                         instant(rs, "finished_at"),
                         rs.getString("failure_code"),
                         rs.getString("failure_message"),
-                        rs.getString("report"),
+                        rs.getObject("report_bytes", Long.class),
                         rs.getBoolean("has_screenshot"),
                         rs.getBoolean("has_reflow_screenshot"),
                         rs.getInt("attempt_count")))
+                .optional();
+    }
+
+    /** The stored report as JSON text. Empty if there is no such audit or it has none (yet). */
+    public Optional<String> report(UUID id) {
+        return db.sql("SELECT report::text FROM audits WHERE id = :id AND report IS NOT NULL")
+                .param("id", id)
+                .query(String.class)
                 .optional();
     }
 
@@ -295,7 +319,7 @@ public class AuditJobs {
                     reflow_screenshot = :reflow, finished_at = now(), lease_token = NULL, lease_until = NULL
                 WHERE id = :id AND lease_token = :token
                 """)
-                .param("report", reportJson)
+                .param("report", storable(reportJson))
                 .param("screenshot", jpeg)
                 .param("reflow", reflowJpeg)
                 .param("id", claim.id())
@@ -303,6 +327,37 @@ public class AuditJobs {
                 .query(Integer.class)
                 .single() == 1;
     }
+
+    /**
+     * The JSON text with every U+0000 inside its strings as U+FFFD, the character HTML's parser
+     * puts in its place. A page's script can put one in any text a report quotes, and Postgres
+     * stores none, so without this one such page could never be scanned.
+     */
+    private static String storable(String json) {
+        if (!json.contains(NUL)) {
+            return json;
+        }
+        StringBuilder result = new StringBuilder(json.length());
+        int at = 0;
+        while (at < json.length()) {
+            if (json.startsWith(NUL, at)) {
+                result.append('�');
+                at += NUL.length();
+            } else if (json.charAt(at) == '\\') {
+                // Another escape, copied whole: in \\u0000 the first two characters are a
+                // backslash, and what follows is only text.
+                result.append(json, at, at + 2);
+                at += 2;
+            } else {
+                result.append(json.charAt(at));
+                at++;
+            }
+        }
+        return result.toString();
+    }
+
+    /** U+0000 as JSON writes it: it is never in a string as itself. */
+    private static final String NUL = "\\u0000";
 
     /** Ends the audit as failed, for good: no retry. */
     public boolean fail(Claim claim, FailureCode code, String message) {

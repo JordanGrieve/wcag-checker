@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  SUBMIT_DEADLINE_MS,
   addressToScan,
   auditViewPage,
   failureCode,
@@ -36,6 +37,12 @@ function answering(status: number, body: unknown, headers: Record<string, string
 const failing: Fetch = async () => {
   throw new TypeError("Failed to fetch");
 };
+
+/** A fetch that never answers, until its signal is aborted. */
+const stalled: Fetch = (_, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+  });
 
 /** An audit as the service sends it (AuditController.AuditView), with these fields changed. */
 function auditBody(changes: Partial<Record<keyof Audit, unknown>> = {}) {
@@ -102,6 +109,59 @@ describe("submitScan", () => {
     expect(calls[0]?.init?.body).toBe(JSON.stringify({ url: "https://example.com/" }));
   });
 
+  it("drops the request when the caller's signal is aborted, before the answer or as it is read", async () => {
+    const beforeAnswer = new AbortController();
+    const dropped = submitScan(API, "https://example.com/", stalled, null, 1, beforeAnswer.signal);
+    beforeAnswer.abort();
+    expect(await dropped).toEqual({ kind: "unreachable" });
+
+    // The answer's body stops arriving: what was read of it isn't an answer in the wrong shape.
+    const duringBody = new AbortController();
+    const cutOff: Fetch = async () => {
+      duringBody.abort();
+      return new Response('{"id": "0000', { status: 202 });
+    };
+    expect(await submitScan(API, "https://example.com/", cutOff, null, 1, duringBody.signal)).toEqual({
+      kind: "unreachable",
+    });
+  });
+
+  describe("when the connection stalls", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** What submitScan has answered so far, once this much time has gone by. */
+    async function answeredAfter(ms: number, fetchFn: Fetch) {
+      vi.useFakeTimers();
+      let answer: unknown = "nothing yet";
+      void submitScan(API, "https://example.com/", fetchFn).then((result) => (answer = result));
+      await vi.advanceTimersByTimeAsync(ms);
+      return answer;
+    }
+
+    it("waits longer than the service may take, then is unreachable, rather than waiting for ever", async () => {
+      // Cloud Run answers for the service after 30 seconds (deploy/gcp/09-api-service.sh).
+      expect(SUBMIT_DEADLINE_MS).toBeGreaterThan(30_000);
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS - 1, stalled)).toBe("nothing yet");
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS, stalled)).toEqual({ kind: "unreachable" });
+    });
+
+    it("is unreachable too when the answer starts and its body never ends", async () => {
+      const stalledBody: Fetch = async (_, init) => {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"id": "0000'));
+            init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+          },
+        });
+        return new Response(body, { status: 202 });
+      };
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS - 1, stalledBody)).toBe("nothing yet");
+      expect(await answeredAfter(SUBMIT_DEADLINE_MS, stalledBody)).toEqual({ kind: "unreachable" });
+    });
+  });
+
   it("sends the bot check's token with the address when there is one", async () => {
     const { fetchFn, calls } = answering(202, { id: ID, status: "queued" });
     await submitScan(API, "https://example.com/", fetchFn, "token-1");
@@ -116,11 +176,42 @@ describe("submitScan", () => {
         check: null,
       },
     );
-    expect(await submitScan(API, "https://example.com/", answering(200, { id: ID, status: "done" }).fetchFn)).toEqual({
-      kind: "started",
+    // Still going, it is watched as if this had started it.
+    for (const status of ["queued", "running"]) {
+      expect(await submitScan(API, "https://example.com/", answering(200, { id: ID, status }).fetchFn)).toEqual({
+        kind: "started",
+        id: ID,
+        check: null,
+      });
+    }
+  });
+
+  it("is an earlier scan when a finished one answers, with its age and the wait for a new one", async () => {
+    const cached = { ageSeconds: 720, scanAgainSeconds: 2880 };
+    const one = answering(200, { id: ID, status: "done", check: null, cached });
+    expect(await submitScan(API, "https://example.com/", one.fetchFn)).toEqual({
+      kind: "earlier",
       id: ID,
       check: null,
+      earlier: cached,
     });
+    const several = answering(200, { id: ID, status: "done", check: CHECK_ID, cached });
+    expect(await submitScan(API, "https://example.com/", several.fetchFn, null, 5)).toEqual({
+      kind: "earlier",
+      id: ID,
+      check: CHECK_ID,
+      earlier: cached,
+    });
+    // A service from before the field, or one that sends nonsense, is still told apart from a new scan.
+    for (const unreadable of [undefined, null, { ageSeconds: "720", scanAgainSeconds: -1 }]) {
+      const answer = answering(200, { id: ID, status: "done", cached: unreadable });
+      expect(await submitScan(API, "https://example.com/", answer.fetchFn)).toEqual({
+        kind: "earlier",
+        id: ID,
+        check: null,
+        earlier: { ageSeconds: null, scanAgainSeconds: null },
+      });
+    }
   });
 
   it("sends no pages for one page, and asks for a check of several when given more", async () => {
@@ -177,6 +268,15 @@ describe("submitScan", () => {
     expect(
       await submitScan(API, "https://example.com/", answering(400, { error: "invalid-pages" }).fetchFn, null, 5),
     ).toEqual({ kind: "invalid-pages", message: null });
+  });
+
+  it("is refused as too long, the address's fault, when the request is bigger than the scanner reads", async () => {
+    const big = answering(413, { error: "invalid-url", message: "That request is bigger than a scan needs." });
+    expect(await submitScan(API, `https://example.com/${"a".repeat(9000)}`, big.fetchFn)).toEqual({
+      kind: "refused",
+      code: "too-long",
+      message: null,
+    });
   });
 
   it("is refused as invalid-url with no message when a 400's body can't be read", async () => {
@@ -286,6 +386,20 @@ describe("getAudit", () => {
       await getAudit(API, ID, answering(503, { error: "unavailable", message: "Try again later." }).fetchFn),
     ).toEqual({ kind: "unavailable" });
     expect(await getAudit(API, ID, answering(200, { id: ID }).fetchFn)).toEqual({ kind: "unexpected", status: 200 });
+  });
+
+  it("is rate-limited on 429 (a report counts towards the hour's downloads), with which limit and the wait", async () => {
+    const refused = { error: "rate-limited", message: "Try again in 40 minutes.", limit: "address" };
+    expect(await getAudit(API, ID, answering(429, refused, { "Retry-After": "2400" }).fetchFn)).toEqual({
+      kind: "rate-limited",
+      limit: "address",
+      retryAfterSeconds: 2400,
+    });
+    expect(await getCheck(API, CHECK_ID, answering(429, { ...refused, limit: "busy" }).fetchFn)).toEqual({
+      kind: "rate-limited",
+      limit: "busy",
+      retryAfterSeconds: null,
+    });
   });
 });
 

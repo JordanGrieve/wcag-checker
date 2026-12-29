@@ -62,17 +62,40 @@ describe("vercel.json's ignored build step", () => {
 });
 
 describe("vercel.json's redirects", () => {
-  it("sends every page of the old vercel.app address to the same page on www.wcagchecker.dev, for good", () => {
-    expect(config.redirects).toEqual([
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: "probe-viewer.vercel.app" }],
-        destination: "https://www.wcagchecker.dev/:path*",
-        permanent: true,
-      },
-      // The report viewer is gone: its old address, and anything under it, goes to the home page.
-      { source: "/view/:path*", destination: "/", permanent: true },
-    ]);
+  const OLD_HOST = "probe-viewer.vercel.app";
+
+  /** Where Vercel sends `path`, or null for a page it serves itself. */
+  function sentTo(host: string, path: string): string | null {
+    for (const rule of config.redirects ?? []) {
+      if (rule.has?.some(({ type, value }) => type === "host" && value !== host) === true) continue;
+      // What Vercel's own converter (@vercel/routing-utils) makes of the patterns used here. `:path*`
+      // is whole segments only, so it never matches an address that ends in a slash.
+      const pattern = rule.source.replace(/\/:\w+\*/g, "(?:/([^/]+(?:/[^/]+)*))?").replace(/:\w+\(/g, "(");
+      const match = new RegExp(`^${pattern}$`).exec(path);
+      if (match !== null) return rule.destination.replace(/:path\*?/, match[1] ?? "");
+    }
+    return null;
+  }
+
+  // Every page's address ends in a slash (next.config.ts, trailingSlash), and Vercel adds a missing
+  // one before it looks at these rules: on 28 December 2026 every old /view/ address was a 404.
+  it.each(["/", "/privacy/", "/privacy", "/example/audit/"])("sends %s on the old address to the new one", (path) => {
+    expect(sentTo(OLD_HOST, path)).toBe(`https://www.wcagchecker.dev${path}`);
+  });
+
+  it.each(["/view/", "/view", "/view/abc/", "/view/abc", "/view/a/b/"])(
+    "sends %s, from the report viewer that is gone, to the home page",
+    (path) => {
+      expect(sentTo("www.wcagchecker.dev", path)).toBe("/");
+    },
+  );
+
+  it.each(["/", "/words/", "/views/", "/preview/", "/example/view/"])("leaves %s alone", (path) => {
+    expect(sentTo("www.wcagchecker.dev", path)).toBeNull();
+  });
+
+  it("are all for good", () => {
+    expect(config.redirects?.map(({ permanent }) => permanent)).toEqual([true, true]);
   });
 });
 

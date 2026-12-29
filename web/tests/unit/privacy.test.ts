@@ -15,12 +15,17 @@ describe("the privacy page's facts", () => {
     expect(REPORT_KEPT_DAYS).toBe(Number(retention![1]));
   });
 
-  it("keeps the limits' counts as long as the scanner does: twice its longest window", () => {
-    const rateLimits = service("java/dev/probe/jobs/RateLimits.java");
-    const longest = /LONGEST_WINDOW = Duration\.ofDays\((\d+)\)/.exec(rateLimits);
+  it("keeps the limits' counts as long as the scanner does: their longest window, and until the clean-up", () => {
+    const longest = /LONGEST_WINDOW = Duration\.ofDays\((\d+)\)/.exec(service("java/dev/probe/jobs/RateLimits.java"));
     expect(longest).not.toBeNull();
-    expect(rateLimits).toContain("2 * Math.max(seconds, LONGEST_WINDOW.toSeconds())");
-    expect(LIMIT_COUNTS_KEPT_DAYS).toBe(2 * Number(longest![1]));
+    expect(service("java/dev/probe/worker/WorkerRunner.java")).toContain("limits.deleteEnded()");
+    // Every 12 hours, so even with one clean-up missed the next is within a day.
+    const schedule = /--schedule="\d+ (\d+),(\d+) \* \* \*"/.exec(
+      readFileSync(resolve(__dirname, "../../../deploy/gcp/16-daily-cleanup.sh"), "utf8"),
+    );
+    expect(schedule).not.toBeNull();
+    expect(Number(schedule![2]) - Number(schedule![1])).toBe(12);
+    expect(LIMIT_COUNTS_KEPT_DAYS).toBe(Number(longest![1]) + 1);
   });
 
   it("gives an email address to write to", () => {

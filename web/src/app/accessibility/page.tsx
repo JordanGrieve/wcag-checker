@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ContactEmail } from "@/components/ContactEmail";
 import { RuledRows, type RuledRow } from "@/components/RuledRows";
 import { ButtonLink } from "@/components/ui/Button";
 import { SiteLink } from "@/components/ui/SiteLink";
@@ -138,10 +139,6 @@ const SETTINGS: RuledRow[] = [
   },
 ];
 
-function Email() {
-  return <a href={`mailto:${PRIVACY_CONTACT}`}>{PRIVACY_CONTACT}</a>;
-}
-
 // Only what the code, the tests or SCREEN-READER.md shows (Jordan, 23 December 2026: "what's true
 // on our site"). A gap that is fixed comes off "What still isn't right", and one that is found goes
 // on it, with the date. Wording as HANDOFF §10: a target is named, never a claim to have met it.
@@ -174,9 +171,9 @@ export default function AccessibilityStatement() {
               it.
             </p>
             <p className="band-lead">
-              Email <Email /> and tell us what you were trying to do. If you can&rsquo;t use a report, send its link and
-              we&rsquo;ll help you get what you need from it. You don&rsquo;t have to tell us about your disability or
-              health.
+              Email <ContactEmail /> and tell us what you were trying to do. If you can&rsquo;t use a report, send its
+              link and we&rsquo;ll help you get what you need from it. You don&rsquo;t have to tell us about your
+              disability or health.
             </p>
           </div>
         </div>

@@ -2,11 +2,13 @@ package dev.probe.jobs;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The SQL behind the API's limits: counters in the {@code rate_limits} table, shared by every API
@@ -31,8 +33,8 @@ import org.springframework.stereotype.Repository;
 public class RateLimits {
 
     /**
-     * The longest fixed window any limit uses (the daily ones), which the clean-up keeps clear
-     * of. Calendar-month counts are kept until their month is over.
+     * The longest fixed window any limit uses (the daily ones; api.RateLimiter refuses a longer
+     * one), so a count that began longer ago than this is over ({@link #deleteEnded}).
      */
     public static final Duration LONGEST_WINDOW = Duration.ofDays(1);
 
@@ -70,9 +72,11 @@ public class RateLimits {
     private static final String WINDOW_START = "to_timestamp(floor(extract(epoch FROM now()) / :seconds) * :seconds)";
 
     private final JdbcClient db;
+    private final TransactionTemplate transaction;
 
-    public RateLimits(JdbcClient db) {
+    public RateLimits(JdbcClient db, TransactionTemplate transaction) {
         this.db = db;
+        this.transaction = transaction;
     }
 
     /**
@@ -99,32 +103,69 @@ public class RateLimits {
                 .single();
         if (counted.count() == 1) {
             // The client's first request in this window: a good moment to forget old windows.
-            // It runs at most once per client per window, so it costs little. The table holds
-            // limits with different windows (an hour, a day), so only rows older than twice the
-            // longest window go: a short window's clean-up must not delete a day's count. A
-            // month's count goes once its month is over, not before.
-            db.sql("""
-                    DELETE FROM rate_limits
-                    WHERE window_start < now() - :seconds * interval '1 second'
-                      AND (left(client, :prefixLength) <> :monthly OR window_start < %s)
-                    """.formatted(MONTH_START))
-                    .param("seconds", 2 * Math.max(seconds, LONGEST_WINDOW.toSeconds()))
-                    .param("prefixLength", MONTHLY.length())
-                    .param("monthly", MONTHLY)
-                    .update();
+            // It runs at most once per client per window, so it costs little.
+            deleteEnded();
         }
         return over(counted, limit);
     }
 
     /**
+     * Forgets the counts that are over. Many of their keys hold a visitor's address, and the
+     * privacy page says how long those are kept (web/src/lib/privacy.ts), so the worker also
+     * calls this on its twice-daily run (worker.WorkerRunner), when nobody may be scanning. The
+     * table holds limits with different windows (an hour, a day), so a count goes once the
+     * longest window would be over, and a month's (which holds no address) once its month is.
+     *
+     * @return how many were deleted
+     */
+    public int deleteEnded() {
+        return db.sql("""
+                DELETE FROM rate_limits
+                WHERE window_start <= now() - :seconds * interval '1 second'
+                  AND (left(client, :prefixLength) <> :monthly OR window_start < %s)
+                """.formatted(MONTH_START))
+                .param("seconds", LONGEST_WINDOW.toSeconds())
+                .param("prefixLength", MONTHLY.length())
+                .param("monthly", MONTHLY)
+                .update();
+    }
+
+    /** A total that may be added to until it reaches {@code limit}. */
+    public record Budget(String counter, long limit) {}
+
+    /** The budget that had nothing left, and how long until its window ends. */
+    public record UsedUp(Budget budget, Duration retryAfter) {}
+
+    /**
+     * Adds {@code amount} to every one of these budgets for this fixed window, or to none when one
+     * has already reached its limit: for budgets of something other than requests, such as bytes
+     * sent. In one transaction, so what was added is undone with the refusal, in the window it was
+     * added in, and nobody else's request sees it meanwhile. Requests that share a budget take
+     * turns on its row until then: name them in the same order everywhere, the busiest last.
+     *
+     * @return empty if the amount was added, otherwise the first budget with nothing left
+     */
+    public Optional<UsedUp> spend(List<Budget> budgets, long amount, Duration window) {
+        return transaction.execute(status -> {
+            for (Budget budget : budgets) {
+                Optional<Duration> wait = add(budget.counter(), amount, budget.limit(), window);
+                if (wait.isPresent()) {
+                    status.setRollbackOnly();
+                    return wait.map(w -> new UsedUp(budget, w));
+                }
+            }
+            return Optional.empty();
+        });
+    }
+
+    /**
      * Adds {@code amount} to {@code counter}'s total for this fixed window, unless the total has
-     * already reached {@code limit}: for budgets of something other than requests, such as bytes
-     * sent. The conditional update makes concurrent callers take turns on the row, so at most one
-     * amount goes over the limit.
+     * already reached {@code limit}. The conditional update makes concurrent callers take turns on
+     * the row, so at most one amount goes over the limit.
      *
      * @return empty if the amount was added, otherwise how long until the window ends
      */
-    public Optional<Duration> spend(String counter, long amount, long limit, Duration window) {
+    private Optional<Duration> add(String counter, long amount, long limit, Duration window) {
         long seconds = Math.max(1, window.toSeconds());
         Optional<Long> added = db.sql("""
                 INSERT INTO rate_limits AS r (client, window_start, count)

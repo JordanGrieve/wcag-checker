@@ -120,7 +120,7 @@ The small primitives are in `src/components/ui/`:
 | `FilterChoice`, `LevelFilter` | A filter as a row of buttons, one pressed; the WCAG level filter |
 | `ClearFilters` | "Clear the filters", always in the row, switched off with `aria-disabled` when there is nothing to clear |
 | `Unavailable` | Something that can't be shown or done, said plainly, with what to do instead |
-| `PageHeader` | A page's heading with an optional kicker, facts and actions |
+| `PageHeader` | The heading of a page with no design of its own (an error), which can take focus |
 
 And beside them in `src/components/`, the report's own pieces:
 
@@ -136,6 +136,10 @@ And beside them in `src/components/`, the report's own pieces:
 | `SwatchPair`, `Swatch` | The now and fix tiles with an arrow, their contrast under each; one colour sample |
 | `FixSamples` | A contrast fix's text before and after, each with its contrast, and what the level needs |
 | `ReportHeader`, `CompactReportHeader` | A report's header band; the one-line one under an example's introduction (they share the buttons, `ReportActions`) |
+| `RuleHelpLink` | The page that explains a rule, a link only when its address is a web one |
+| `RuledRows` | Short titled facts told apart by lines, each with a link when there is more to read |
+| `ContactEmail` | The address to write to, as a link |
+| `ScanTime` | When a page was scanned: the words, in a `<time>` HTML can read |
 | `ScanProblemAlert` | Why a scan didn't start, under a scan button, with Cloudflare's bot check slot |
 | `Crop`, `CopyButton`, `CopyLinkButton` | A finding's crop of the screenshot; copying text (`size` as `Button`'s) or the page's link |
 | `AgentPrompt` | The report as a Markdown prompt for a coding agent, to download or copy (`lib/agent-prompt.ts`) |

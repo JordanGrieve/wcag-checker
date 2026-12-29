@@ -186,6 +186,23 @@ class InteractionAuditTest {
                 .noneMatch(f -> f.rule().equals("pointer-only"));
     }
 
+    /**
+     * A page may take away an element Tab has been to (a cookie bar, a menu drawn again), and what
+     * is gone has no place to be named by. The next in-page link is the skip link then.
+     */
+    @Test
+    void aSkipLinkThePageRemovedDoesntStopTheWalk() throws Exception {
+        URI page = InteractionAuditTest.class.getResource("/pages/skip-link-removed.html").toURI();
+        Interaction walked = new PageLoader().withPage(page,
+                p -> new InteractionAudit(new InteractionProbe(FixtureCases.JSON)).run(p));
+
+        assertThat(walked.keyboard().tabOrder()).extracting(TabStop::name)
+                .containsExactly("Skip to content", "Skip to results", "Before", "After");
+        assertThat(Stream.concat(walked.failed().stream(), walked.needsHuman().stream())
+                .filter(f -> f.rule().equals("skip-link-target")).map(RuleFinding::selector))
+                .containsExactly("#kept");
+    }
+
     @Test
     void aLoopThatEscapeLeavesIsNotATrap() throws Exception {
         URI page = URI.create(InteractionAuditTest.class.getResource("/pages/keyboard-trap.html").toURI() + "?escape");
