@@ -356,6 +356,9 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - Reports in web tests come from `web/fixtures/` through `web/tests/fixtures.ts`; regenerate
   them with `./mvnw -B -q test -Dtest=ReportSchemaTest -Dprobe.writeFixtures=true`, never by hand.
 - Browser tests assert roles and names, not CSS classes.
+- They wait for what they need, not for a set time, which runs out on GitHub's slower machines: for
+  React to have started before pressing a key (`web/tests/started.ts`), and for a slide, which can
+  be held part-way (`web/tests/slides.ts`).
 - A UI change is tested in a browser as the `verify-web-change` skill says: both builds, the
   specs, then the page used by keyboard, at 320px and 200%, and scanned by Probe. A new page or
   view goes into `.github/scripts/self-audit-urls.txt` and `web/tests/pages.ts`, or CI never
