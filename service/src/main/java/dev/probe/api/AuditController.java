@@ -11,7 +11,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -210,10 +209,9 @@ class AuditController {
 
     /**
      * The GET body of a check: its pages in order, the address given first, each with its own
-     * status (its report is at its own {@code /v1/audits/{id}}). {@code status} is "done" once
-     * every page queued has finished and none is still to be found: the first page has finished,
-     * and, unless it failed, its worker has looked for the others ({@code foundIn} is set).
-     * {@code stoppedBy} is the limit that kept pages out, or null.
+     * status (its report is at its own {@code /v1/audits/{id}}). {@code status} is "running" or
+     * "done" ({@link Checks.Check#status}). {@code stoppedBy} is the limit that kept pages out, or
+     * null.
      */
     record CheckView(UUID id, String url, int pages, String status, String foundIn, String stoppedBy,
             Instant createdAt, List<CheckPage> audits) {}
@@ -222,10 +220,7 @@ class AuditController {
 
     @GetMapping("/v1/checks/{id}")
     CheckView check(@PathVariable String id) {
-        Checks.Check check = checks.find(parseId(id, "check"))
-                // A check with no pages is one retention is deleting: its pages went first.
-                .filter(found -> !found.audits().isEmpty())
-                .orElseThrow(() -> new ApiErrors.NotFound("check"));
+        Checks.Check check = checks.find(parseId(id, "check")).orElseThrow(() -> new ApiErrors.NotFound("check"));
         // A worker scanning one of its pages drains the rest after it: starting more would only
         // count towards the tripwire on worker runs, which closes the API (deploy/README.md).
         Instant stillQueued = Instant.now().minus(STILL_QUEUED);
@@ -233,31 +228,12 @@ class AuditController {
         if (!beingScanned && check.audits().stream().anyMatch(page -> page.status().equals("queued") && page.createdAt().isBefore(stillQueued))) {
             launcher.launch();
         }
-        boolean pagesFinished = check.audits().stream().allMatch(page -> FINISHED.contains(page.status()));
-        boolean done = pagesFinished && (check.foundIn() != null || noMoreComing(check.audits().getFirst()));
-        return new CheckView(check.id(), check.url(), check.pages(), done ? "done" : "running", check.foundIn(),
+        return new CheckView(check.id(), check.url(), check.pages(), check.status(), check.foundIn(),
                 check.stoppedBy(), check.createdAt(), check.audits().stream()
                         .map(page -> new CheckPage(page.id(), page.url(), page.status(), page.stage(),
                                 page.failureCode() == null ? null : new Failure(page.failureCode(), page.failureMessage())))
                         .toList());
     }
-
-    private static final Set<String> FINISHED = Set.of("done", "failed");
-
-    /**
-     * Whether a check whose other pages were never looked for will get none: its first page
-     * failed, or finished long enough ago that no worker can still be adding them. The second is
-     * for a first page finished by a worker that knows nothing of checks (one still draining on
-     * the previous image during a release, or after a rollback), which would otherwise leave the
-     * check running for ever.
-     */
-    private static boolean noMoreComing(Checks.Page first) {
-        return first.status().equals("failed") || (first.status().equals("done") && first.finishedAt() != null
-                && first.finishedAt().isBefore(Instant.now().minus(NEVER_LOOKED)));
-    }
-
-    /** Longer than the transaction that stores a first page and queues the others ever takes. */
-    static final Duration NEVER_LOOKED = Duration.ofMinutes(2);
 
     @GetMapping("/v1/audits/{id}/screenshot-320")
     ResponseEntity<byte[]> reflowScreenshot(@PathVariable String id, HttpServletRequest request) {

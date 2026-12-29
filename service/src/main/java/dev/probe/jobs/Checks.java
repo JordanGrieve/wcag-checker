@@ -69,11 +69,13 @@ public class Checks {
 
     /**
      * The newest check of this address, of this many pages, created within the cache window
-     * whose first page has not failed, if any: asking again within the hour starts nothing.
+     * whose first page has not failed, if any: asking again within the hour starts nothing. It is
+     * "done" when the check is, not when its first page is.
      */
     public Optional<AuditJobs.Submitted> recent(String url, int pages) {
-        return db.sql("""
-                SELECT a.id, a.status, c.id AS check_id, extract(epoch FROM now() - c.created_at) AS age FROM checks c
+        record Recent(UUID check, AuditJobs.Cached cached) {}
+        Optional<Recent> recent = db.sql("""
+                SELECT c.id, extract(epoch FROM now() - c.created_at) AS age FROM checks c
                 JOIN audits a ON a.check_id = c.id AND a.check_position = 0
                 WHERE c.url = :url
                   AND c.pages = :pages
@@ -85,10 +87,14 @@ public class Checks {
                 .param("url", url)
                 .param("pages", pages)
                 .param("windowMillis", cacheWindow.toMillis())
-                .query((rs, row) -> new AuditJobs.Submitted(rs.getObject("id", UUID.class), rs.getString("status"),
-                        rs.getObject("check_id", UUID.class),
+                .query((rs, row) -> new Recent(rs.getObject("id", UUID.class),
                         AuditJobs.Cached.of(rs.getDouble("age"), cacheWindow)))
                 .optional();
+        return recent.flatMap(found -> find(found.check()).map(check -> {
+            Page first = check.audits().getFirst();
+            String status = first.status().equals("queued") ? "queued" : check.status();
+            return new AuditJobs.Submitted(first.id(), status, check.id(), found.cached());
+        }));
     }
 
     /**
@@ -97,15 +103,47 @@ public class Checks {
      * @param beingScanned whether a worker holds it now: false for a running page whose worker was lost
      */
     public record Page(UUID id, String url, int position, String status, String stage, boolean beingScanned,
-            Instant createdAt, Instant finishedAt, String failureCode, String failureMessage) {}
+            Instant createdAt, Instant finishedAt, String failureCode, String failureMessage) {
+
+        private boolean finished() {
+            return status.equals("done") || status.equals("failed");
+        }
+    }
 
     /**
      * A check and its pages, in their order. {@code foundIn} and {@code stoppedBy} are null until
      * the first page's worker has looked (and for good if the first page failed).
      */
     public record Check(UUID id, String url, int pages, String foundIn, String stoppedBy, Instant createdAt,
-            List<Page> audits) {}
+            List<Page> audits) {
 
+        /**
+         * "done" once every page queued has finished and none is still to be found: the first page
+         * has finished, and, unless it failed, its worker has looked for the others
+         * ({@code foundIn} is set). "running" until then.
+         */
+        public String status() {
+            boolean done = audits.stream().allMatch(Page::finished) && (foundIn != null || noMoreComing(audits.getFirst()));
+            return done ? "done" : "running";
+        }
+
+        /**
+         * Whether a check whose other pages were never looked for will get none: its first page
+         * failed, or finished long enough ago that no worker can still be adding them. The second is
+         * for a first page finished by a worker that knows nothing of checks (one still draining on
+         * the previous image during a release, or after a rollback), which would otherwise leave the
+         * check running for ever.
+         */
+        private static boolean noMoreComing(Page first) {
+            return first.status().equals("failed") || (first.status().equals("done") && first.finishedAt() != null
+                    && first.finishedAt().isBefore(Instant.now().minus(NEVER_LOOKED)));
+        }
+    }
+
+    /** Longer than the transaction that stores a first page and queues the others ever takes. */
+    private static final Duration NEVER_LOOKED = Duration.ofMinutes(2);
+
+    /** Empty too for a check with no pages: one retention is deleting, whose pages went first. */
     public Optional<Check> find(UUID id) {
         return db.sql("SELECT id, url, pages, found_in, stopped_by, created_at FROM checks WHERE id = :id")
                 .param("id", id)
@@ -113,7 +151,8 @@ public class Checks {
                         rs.getString("found_in"), rs.getString("stopped_by"), instant(rs, "created_at"), List.of()))
                 .optional()
                 .map(check -> new Check(check.id(), check.url(), check.pages(), check.foundIn(), check.stoppedBy(),
-                        check.createdAt(), pagesOf(id)));
+                        check.createdAt(), pagesOf(id)))
+                .filter(check -> !check.audits().isEmpty());
     }
 
     private List<Page> pagesOf(UUID check) {

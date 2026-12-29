@@ -352,7 +352,7 @@ async function submit(request, response) {
       const first = audits.get(check.ids[0]);
       if (check.url === checked.url && check.pages === pages && first.browser === browser && fresh(check.createdAt)) {
         if (current(first).status !== "failed") {
-          const { status } = current(first);
+          const status = current(first).status === "queued" ? "queued" : checkView(check).status;
           return send(response, 200, { id: first.id, status, check: check.id, cached: cached(check.createdAt) });
         }
       }

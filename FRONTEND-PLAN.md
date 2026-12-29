@@ -236,7 +236,8 @@ POST /v1/audits          {"url": "https://example.com/", "turnstileToken": "..."
       (id is the url's own audit; check is set when pages is above 1)
   200 the same body, when the same URL was scanned (or checked, with the same pages) in the last hour (cache),
       with "cached": {"ageSeconds": 720, "scanAgainSeconds": 2880}: how long ago that was asked for, and how
-      long until the same address starts a new one
+      long until the same address starts a new one. "status" is the scan's, or the check's: "done" only once
+      every page of it has finished
   400 {"error": "invalid-url" | "blocked-address" | "invalid-pages", "message": "..."}
   403 {"error": "bot-check-failed", "message": "..."}
       (the bot check is on and the token is missing, refused, or Cloudflare can't be asked)
@@ -244,6 +245,7 @@ POST /v1/audits          {"url": "https://example.com/", "turnstileToken": "..."
   429 {"error": "rate-limited", "message": "...", "limit": "address" | "site" | "daily" | "busy"},
       with Retry-After ("busy": the scanner's queue is full)
 Any /v1 path
+  429 the POST's, "address": more than 600 requests in a minute from this address
   503 {"error": "unavailable", "message": "..."}  (the service is up but its database isn't)
 GET /v1/audits/{id}
   200 {"id", "url", "status": "queued" | "running" | "done" | "failed",
