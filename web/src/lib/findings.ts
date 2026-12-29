@@ -64,6 +64,15 @@ export function findingSubject(item: DetailFinding): string {
   return item.kind === "rule" ? describeElement(item.finding) : quoted(item.finding.text);
 }
 
+/**
+ * What was found, for a link to it: a rule's first message, or its description when it left none
+ * (the report's schema allows that), so the link is never empty.
+ */
+export function findingSays(item: DetailFinding): string {
+  if (item.kind !== "rule") return findingSubject(item);
+  return item.finding.messages.find((message) => message.trim() !== "") ?? item.finding.description;
+}
+
 function entry(item: DetailFinding): Entry {
   return {
     key: findingKey(item.finding),

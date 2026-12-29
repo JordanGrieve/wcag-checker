@@ -4,7 +4,7 @@
 // reached past the window's right edge, and the screenshot taken at that width with each of those
 // elements outlined and the window's edge marked. The outlines are decoration (hidden from
 // assistive technology): the list says the same in words.
-import { entriesFor, type Entry } from "@/lib/findings";
+import { entriesFor, findingSays, type Entry } from "@/lib/findings";
 import { edgePlace, reflowSentence } from "@/lib/reflow";
 import type { Report } from "@/lib/report";
 import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
@@ -110,7 +110,6 @@ export function ReflowView({ report, reflowImageUrl, failedTo, humanTo }: Props)
 }
 
 function ReflowItem({ entry }: { entry: Entry }) {
-  const message = entry.item.kind === "rule" ? (entry.item.finding.messages[0] ?? "") : "";
   return (
     <EvidenceItem
       selector={entry.item.finding.selector}
@@ -118,7 +117,7 @@ function ReflowItem({ entry }: { entry: Entry }) {
         <>
           {/* The link stands on its own, not in a sentence, so it is a target of its own size (2.5.5). */}
           <a href={`#${entry.anchor}`} className="target-link">
-            {message}
+            {findingSays(entry.item)}
           </a>{" "}
           <StateTag state={entry.state} />
         </>
