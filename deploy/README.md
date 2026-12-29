@@ -110,7 +110,11 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
 Closing the API removes its public access: Cloud Run refuses every visitor (403) without
 starting anything, and no new scans are accepted (ones already queued may still be finished, by a
 worker already running or by step 16's). Request logs below 500 aren't stored (step 15), so a flood
-against a closed API costs nothing. `deploy/gcp/14-cost-stop.sh --reopen` opens it again. The
+against a closed API costs nothing. `deploy/gcp/14-cost-stop.sh --reopen` opens it again, once no
+tripwire's alert is still open: Cloud Monitoring tells the cost stop when an alert opens and not
+again, so a flood that came back before then would run on. An alert closes by itself, within two
+hours of the last of what set it off. Step 9 opens the API too, and doesn't check: after a stop,
+don't deploy until `--reopen` has worked. The
 site on Vercel is static files behind Vercel's bot check and a limit of 1,000 requests a minute
 per address (deploy/vercel/firewall.json).
 

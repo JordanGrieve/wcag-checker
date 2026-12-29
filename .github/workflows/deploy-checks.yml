@@ -34,6 +34,10 @@ jobs:
         working-directory: deploy/gcp/cost-stop
         run: python3 -B -m unittest -v test_main.py
 
+      # gcloud and curl are stood in for: nothing here reaches Google Cloud.
+      - name: Reopening the API after a stop
+        run: bash deploy/gcp/test-reopen.sh
+
       - name: Deploy scripts parse
         run: for script in deploy/gcp/*.sh deploy/local/*.sh deploy/vercel/*.sh; do bash -n "$script"; done
 

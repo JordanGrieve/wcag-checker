@@ -32,7 +32,7 @@ cd "$ROOT" || exit 2
 describe() {
   case "$1" in
     repo) echo "ENGINEERING.md's paths and commands exist, agent files point at it, the PR template's checklist matches, content/ and schema/ JSON parses, workflows pinned, with no key written twice and the triggers and job names branch protection needs, the URL guard's and the egress proxy's refused addresses match, shell scripts parse and pass shellcheck, actionlint on the workflows" ;;
-    deploy) echo "the cost stop's tests and ruff, every deploy script parses, none calls the health check that wakes the database, every JSON file under deploy/ parses" ;;
+    deploy) echo "the cost stop's tests and ruff, reopening the API after a stop, every deploy script parses, none calls the health check that wakes the database, every JSON file under deploy/ parses" ;;
     web) echo "web/: npm run check (Prettier, ESLint + jsx-a11y, Stylelint tokens, suppressions, typecheck, Vitest with coverage floors); probes/: ESLint and Prettier" ;;
     web-build) echo "web/: npm audit of shipped deps, both static builds, Playwright browser tests (as web.yml)" ;;
     other-browsers) echo "web/: what a visitor does, in Firefox and WebKit, on the builds web-build made (as other-browsers.yml)" ;;
@@ -235,6 +235,7 @@ area_deploy() {
   done
   # Wider than deploy-checks.yml's list: the container's entrypoint and the proof's helper too.
   parse_shell deploy/gcp/*.sh deploy/local/*.sh deploy/local/proof/*.sh deploy/vercel/*.sh deploy/container/*.sh || return 1
+  bash deploy/gcp/test-reopen.sh || return 1
   # A token as a command's argument shows in the process list to anyone on the machine
   # (ENGINEERING.md §8). Pass it on stdin instead: printf 'Authorization: Bearer %s\n' "$token" | curl -H @-
   local leak
