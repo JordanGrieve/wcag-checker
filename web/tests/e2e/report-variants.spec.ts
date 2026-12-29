@@ -54,6 +54,38 @@ async function showReport(page: Page, report: unknown, withScreenshot: boolean) 
   await expect(page.locator("#report-heading")).toBeVisible();
 }
 
+// app/error.tsx: a report that gets through the checks (lib/report.ts) but holds something no page can draw.
+test("a report that can't be drawn says so, inside the site, and Try again draws it afresh", async ({ page }) => {
+  const id = "00000000-0000-4000-8000-000000000899";
+  const [first, ...rest] = audit.failed;
+  const broken = { ...audit, failed: [{ ...first, about: null }, ...rest] };
+  let answers = 0;
+  await page.route(`${API}/v1/audits/${id}`, async (route) => {
+    const real = await route.fetch({ url: `${API}/v1/audits/${presets.done.audit}` });
+    const body = (await real.json()) as Record<string, unknown>;
+    answers++;
+    await route.fulfill({
+      response: real,
+      json: { ...body, id, report: answers <= 2 ? broken : audit, screenshot: null, reflowScreenshot: null },
+    });
+  });
+  await page.goto(`/r/?id=${id}`);
+  const heading = page.getByRole("heading", { level: 1, name: "This report couldn’t be shown" });
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Go to the home page" })).toHaveAttribute("href", "/");
+
+  // Broken still: said again, with focus back on the heading rather than lost with the button.
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => answers).toBe(2);
+  await expect(heading).toBeFocused();
+
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#report-heading")).toHaveText(audit.target.title);
+  await expect(heading).toHaveCount(0);
+});
+
 test("a rule's page is a link only when it is a web address", async ({ page }) => {
   const axe = fixtureJson("axe");
   const broken = {
@@ -149,8 +181,9 @@ test.describe("header band", () => {
     const open = band(page).getByRole("link", { name: "Open the scanned page" });
     await expect(open).toHaveAttribute("href", long);
     const box = await open.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
+    // Rounded: Firefox gives 44px as 43.99998.
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box!.width)).toBeGreaterThanOrEqual(44);
     const address = band(page).locator(".address-text");
     await expect(address).toHaveText(long);
     // Wrapped, never cut: a tooltip (title) can't be opened from a keyboard or a touch screen, so
