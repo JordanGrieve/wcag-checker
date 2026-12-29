@@ -31,7 +31,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * at most {@code probe.api.request-limit.screenshots-per-minute} of them may be screenshots, the
  * biggest answers. More is answered 429 before any other work is done, so someone hammering the
  * API (bad requests, endless polling, the same image again and again) can't keep its instances
- * busy and run up the bill. {@link RateLimiter} still limits how many scans start and how many
+ * busy and run up the bill. Only {@link CorsConfig}'s filter runs first, so that the viewer can
+ * read the refusal. {@link RateLimiter} still limits how many scans start and how many
  * bytes of reports and screenshots are sent; this limits how many requests.
  *
  * <p>A real visitor's page polls a scan at most once a second (web/src/lib/scan-poll.ts), and
@@ -50,7 +51,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
  */
 @Component
 @Profile("api")
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 class RequestLimit extends OncePerRequestFilter {
 
     /** Clients counted at once before the old minutes' counts are cleared out. */

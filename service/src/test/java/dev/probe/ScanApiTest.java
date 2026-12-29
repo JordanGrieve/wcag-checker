@@ -239,14 +239,17 @@ class ScanApiTest {
         }
     }
 
-    /** CORS: the viewer's origin may call the API from a browser; another site's may not. */
+    /** CORS: the viewer's origins may call the API from a browser; another site's may not. */
     @Test
     void onlyTheViewersOriginMayCallFromABrowser() throws Exception {
         HttpResponse<String> viewer = http.send(preflight("http://localhost:3000"), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> viewerByNumber = http.send(preflight("http://127.0.0.1:3000"), HttpResponse.BodyHandlers.ofString());
         HttpResponse<String> other = http.send(preflight("https://elsewhere.example"), HttpResponse.BodyHandlers.ofString());
 
         assertThat(viewer.statusCode()).isEqualTo(200);
         assertThat(viewer.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:3000");
+        assertThat(viewer.headers().firstValue("Access-Control-Allow-Headers")).hasValue("content-type");
+        assertThat(viewerByNumber.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://127.0.0.1:3000");
         assertThat(other.statusCode()).isEqualTo(403);
         assertThat(other.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
     }
