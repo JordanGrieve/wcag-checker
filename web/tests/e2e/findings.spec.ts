@@ -536,7 +536,9 @@ test.describe("coverage", () => {
     const section = page.locator("#coverage");
     const choose = (group: string, name: RegExp | string) =>
       section.getByRole("group", { name: group, exact: true }).getByRole("button", { name }).click();
-    // Every principle open, so every criterion left in shows.
+    // Every principle open, so every criterion left in shows. They all are in the page's HTML, for
+    // a visitor without JavaScript, until its script starts and shuts all but the first.
+    await expect(section.locator(".accordion-button").last()).toHaveAttribute("aria-expanded", "false");
     for (const principle of await section.locator(".accordion-button").all()) {
       if ((await principle.getAttribute("aria-expanded")) === "false") await principle.click();
     }
@@ -602,7 +604,8 @@ test.describe("print", () => {
     const after = await links.evaluateAll((all) =>
       all.map((a) => ({ href: a.getAttribute("href"), content: getComputedStyle(a, "::after").content })),
     );
-    for (const { href, content } of after) expect(content).toContain(`(${href})`);
+    // Chromium joins the pieces of the CSS content into one string; others give each in its quotes.
+    for (const { href, content } of after) expect(content.replaceAll('" "', "")).toContain(`(${href})`);
     await page.emulateMedia({ media: "screen" });
     expect(await links.first().evaluate((a) => getComputedStyle(a, "::after").content)).toBe("none");
   });

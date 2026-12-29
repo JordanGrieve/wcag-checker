@@ -1,0 +1,66 @@
+# What a visitor does on the site, in Firefox and in WebKit, the engine Safari runs on
+# (web/playwright.other-browsers.config.ts says which tests, and why the rest are left out). Every
+# other browser test runs in Chromium only, so a fault one of these two has alone would reach a
+# visitor first: until December 2026 the overview's box could put focus out of sight in Firefox.
+# Its own workflow, beside web.yml rather than in it, as that is already the long one. Not a required
+# check, but wait for it (ENGINEERING.md §3).
+name: Other browsers
+
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - "web/**"
+      - ".github/workflows/other-browsers.yml"
+  workflow_dispatch:
+
+# Least privilege: the job only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: other-browsers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  other-browsers:
+    name: The site in Firefox and WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # Pinned to full commit SHAs, as in the other workflows.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Both builds, as web.yml: with the hosted scan off, and on against the mock API.
+      - name: Build the site
+        run: npm run build && npm run build:scan
+
+      - name: Install Firefox and WebKit for Playwright
+        run: npx playwright install --with-deps firefox webkit
+
+      - name: The site in Firefox and WebKit
+        run: npm run test:other-browsers
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-other-browsers
+          path: web/playwright-report/
+          retention-days: 7

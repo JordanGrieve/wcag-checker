@@ -51,7 +51,7 @@ The 25-minute CI should confirm a result you already have, not be the first run.
 ```bash
 git worktree add --detach ../wt-release-check origin/staging
 cd ../wt-release-check/web && npm ci && cd ..
-./check.sh                      # every area: repo deploy web web-build service audit
+./check.sh                      # every area: repo deploy web web-build other-browsers service audit
 ```
 
 You need JDK 25, Docker running, and the fixed ports free (ENGINEERING.md §1). Any failed area

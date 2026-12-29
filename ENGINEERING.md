@@ -29,8 +29,8 @@ re-measured fixes for contrast. Its own website must pass its own audit at AAA (
 
 **Commands.** Node 22+, JDK 25, Docker running for the service's tests, Python 3 for `deploy/`.
 The Maven wrapper uses `JAVA_HOME`, not `java` on PATH: point it at JDK 25 (`check.sh` does that
-for its own run when JDK 25 is first on PATH). Run one `web-build` or `audit` per machine at a
-time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
+for its own run when JDK 25 is first on PATH). Run one `web-build`, `other-browsers` or `audit` per
+machine at a time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
 
 | What | Command |
 |---|---|
@@ -40,6 +40,7 @@ time: they use fixed ports 3100, 3101, 3199, 8000 and 8001.
 | Website: install, develop, all fast checks (from `web/`) | `npm ci`, `npm run dev`, `npm run check` |
 | Website: builds, browser tests (from `web/`) | `npm run build`, `npm run build:scan`, `CI=1 npx playwright test` |
 | Website: every page at 400% zoom, with large text and by keyboard (from `web/`, after both builds) | `npm run test:every-page` |
+| Website: what a visitor does, in Firefox and WebKit (from `web/`, after both builds) | `npm run test:other-browsers` |
 | Website: one unit test, one browser spec (from `web/`) | `npx vitest run tests/unit/colour.test.ts`, `CI=1 npx playwright test tests/e2e/faq.spec.ts` |
 | Engine: compile (the Java lint), test, jar (from `service/`) | `./mvnw -B compile test-compile`, `./mvnw -B test`, `./mvnw -B verify` |
 | Engine: one test class or method (from `service/`) | `./mvnw -B test -Dtest=ContrastMathTest` (or `-Dtest=ContrastMathTest#name`) |
@@ -71,8 +72,10 @@ the engine's code or the audit. There they run under names ending "(staging)", s
 can never count for `main`'s required checks: not required, but wait for them (§3). A PR into
 `staging` that changes `web/` also gets `.github/workflows/every-page.yml` (about five minutes):
 every page at 400% and 200% zoom, with very large text on a small phone, with text spaced out, and
-from end to end with the keyboard; not required either, and wait for it too. No workflow deploys anything. Any of them can be run by hand on any branch
-from the repository's Actions tab ("Run workflow"). The repository is public, so Actions minutes
+from end to end with the keyboard. A PR that changes `web/`, into either branch, gets
+`.github/workflows/other-browsers.yml` as well: what a visitor does, in Firefox and in WebKit, the
+engine Safari runs on. Neither is required, and wait for both. No workflow deploys anything. Any of
+them can be run by hand on any branch from the repository's Actions tab ("Run workflow"). The repository is public, so Actions minutes
 cost nothing; the split is for waiting time.
 
 ## 2. Workflow for every change
@@ -345,6 +348,7 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 | Probe self-tests | `probes/selftest/<name>.html`, loaded by `ContrastSelfTestTest`, `AxeProbeTest` or `audit/<Name>AuditTest` | as above |
 | Website logic (Vitest, Node) | `web/tests/unit/<name>.test.ts` | `npx vitest run tests/unit/<name>.test.ts` |
 | Every page held to the same rules: zoom, large text, text spacing, line length (`web/tests/fit.ts`); keyboard, HTML, contrast (`web/tests/sound.ts`) | `web/tests/pages.ts`, which lists them: a new page or view goes in it | `npm run test:every-page` |
+| Website in Firefox and WebKit: the same specs, less what only Chromium's Playwright can test | `web/playwright.other-browsers.config.ts`, which lists what is left out and why | `npm run test:other-browsers` |
 | Website in a browser (Playwright, on the built site) | `web/tests/e2e/<name>.spec.ts` | `CI=1 npx playwright test tests/e2e/<name>.spec.ts` |
 | Cost stop | `deploy/gcp/cost-stop/test_main.py` | `python -B -m unittest -v test_main.py` |
 | The production image, proxy and sandbox | `deploy/local/prove.sh` (Docker, by hand) | `deploy/local/prove.sh --break-proxy` must fail |

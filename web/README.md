@@ -213,6 +213,7 @@ Node 22 or newer, from this folder:
 | The mock API (http://127.0.0.1:3199) | `npm run mock-api` |
 | Browser tests (Playwright, on both builds) | `npm run build` and `npm run build:scan`, then `npx playwright install chromium` once, then `npm run test:e2e` |
 | Only those that hold every page to the same rules | `npm run test:every-page` |
+| What a visitor does, in Firefox and WebKit | `npx playwright install firefox webkit` once, then `npm run test:other-browsers` |
 
 The browser tests run on two builds. `out/` has no `NEXT_PUBLIC_PROBE_API`, so it is the site
 with no scanner to ask: the example reports, the switched-off scan box, and `/scan/` and `/r/`
@@ -466,6 +467,10 @@ the same commit at `--fail-on AAA` (`.github/scripts/self-audit.sh`, with the UR
 the coverage one status at a time, a finding detail of each kind, and the scan flow's
 pages (the scan box switched on, a scan in progress, a finished scan opened from `/scan/` and
 from `/r/`, and a failed scan).
+
+`.github/workflows/other-browsers.yml` runs beside it when `web/` changes: the browser tests of what
+a visitor does, in Firefox and in WebKit, the engine Safari runs on
+(`playwright.other-browsers.config.ts` lists the tests left out, and why).
 
 Browser tests that install or use Playwright's Chromium locally: set `PLAYWRIGHT_BROWSERS_PATH`
 to a folder of your own first, so the Node Playwright doesn't replace the Chromium the Java

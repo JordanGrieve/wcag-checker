@@ -28,7 +28,9 @@
 // Retry-After: 2400, as once an address has been sent as much as one may have in an hour.
 // Each GET of an audit moves it one step on, so a test sees every stage however fast it polls.
 // Submitting the same address again within an hour answers 200 with the earlier audit
-// unless it failed, as the real service does. The service being down is the mock not running.
+// unless it failed, as the real service does. Here that is an hour for each browser (its
+// User-Agent), so the same tests can run in two at once. The service being down is the mock not
+// running.
 //
 // A check of several pages ("pages" from 2 to 5; anything but a whole number from 1 to 5 is 400
 // invalid-pages): the address is scanned as above, chosen by its host name, and each GET of the
@@ -339,6 +341,7 @@ async function submit(request, response) {
   // The cache: the same address within the window gets the earlier audit (or, for several pages,
   // the earlier check of as many), unless it failed. It comes before the limits and the bot
   // check, as in the service: it starts nothing.
+  const browser = request.headers["user-agent"];
   const fresh = (createdAt) => Date.now() - Date.parse(createdAt) < CACHE_WINDOW_MS;
   const cached = (createdAt) => {
     const ageSeconds = Math.floor((Date.now() - Date.parse(createdAt)) / 1000);
@@ -347,7 +350,7 @@ async function submit(request, response) {
   if (pages > 1) {
     for (const check of checks.values()) {
       const first = audits.get(check.ids[0]);
-      if (check.url === checked.url && check.pages === pages && fresh(check.createdAt)) {
+      if (check.url === checked.url && check.pages === pages && first.browser === browser && fresh(check.createdAt)) {
         if (current(first).status !== "failed") {
           const { status } = current(first);
           return send(response, 200, { id: first.id, status, check: check.id, cached: cached(check.createdAt) });
@@ -356,10 +359,10 @@ async function submit(request, response) {
     }
   } else {
     for (const audit of audits.values()) {
-      if (audit.url === checked.url && fresh(audit.createdAt) && current(audit).status !== "failed") {
-        const { status } = current(audit);
-        return send(response, 200, { id: audit.id, status, check: null, cached: cached(audit.createdAt) });
-      }
+      if (audit.url !== checked.url || audit.browser !== browser || !fresh(audit.createdAt)) continue;
+      const { status } = current(audit);
+      if (status === "failed") continue;
+      return send(response, 200, { id: audit.id, status, check: null, cached: cached(audit.createdAt) });
     }
   }
   const limited = {
@@ -387,6 +390,7 @@ async function submit(request, response) {
     if (!good || checked.host === "bot-check.test") return error(response, 403, "bot-check-failed", BOT_CHECK_FAILED);
   }
   const audit = addAudit(randomUUID(), checked.url, stepsFor(checked.host));
+  audit.browser = browser;
   if (pages === 1) return send(response, 202, { id: audit.id, status: "queued", check: null, cached: null });
   const check = addCheck(randomUUID(), checked.url, pages, [audit.id], checkPlan(checked.url, checked.host, pages));
   send(response, 202, { id: audit.id, status: "queued", check: check.id, cached: null });
