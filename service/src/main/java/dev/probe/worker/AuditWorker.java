@@ -4,6 +4,7 @@ import com.microsoft.playwright.PlaywrightException;
 import dev.probe.audit.AuditReport;
 import dev.probe.audit.PageAudit;
 import dev.probe.browser.BotCheckPage;
+import dev.probe.browser.LoggedError;
 import dev.probe.browser.LoggedUrl;
 import dev.probe.browser.PageLoader;
 import dev.probe.browser.RequestGate;
@@ -230,7 +231,7 @@ public class AuditWorker {
                     store(claim, url, made[0], folder.resolve(SCREENSHOT_NAME), null);
                 } catch (IOException | RuntimeException notStored) {
                     // As the catch-all below: logged, and the audit tried again.
-                    log.error("Audit {} failed", claim.id(), notStored);
+                    log.error("Audit {} failed", claim.id(), LoggedError.of(notStored));
                     finished(claim, jobs.retryOrFail(claim));
                 }
                 return;
@@ -249,13 +250,13 @@ public class AuditWorker {
                 }
             } else {
                 // The browser would not start, or broke while measuring: worth another try.
-                log.error("Audit {} failed while {}", claim.id(), reached[0], e);
+                log.error("Audit {} failed while {}", claim.id(), reached[0], LoggedError.of(e));
                 finished(claim, jobs.retryOrFail(claim));
             }
         } catch (IOException | RuntimeException e) {
             // Anything else (a bug, a full disk): logged, and the audit retried, then failed for
             // good after its last attempt, so one bad audit never stops the worker.
-            log.error("Audit {} failed", claim.id(), e);
+            log.error("Audit {} failed", claim.id(), LoggedError.of(e));
             finished(claim, jobs.retryOrFail(claim));
         } finally {
             deleteQuietly(folder);

@@ -44,7 +44,8 @@ class SettingNamesTest {
                     }
                     String name = property.path("name").asString();
                     read.add(name);
-                    if (property.path("type").asString("").startsWith("java.util.Map")) {
+                    String type = property.path("type").asString("");
+                    if (type.startsWith("java.util.Map") || type.equals("java.util.Properties")) {
                         maps.add(name + ".");
                     }
                 }

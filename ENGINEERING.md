@@ -398,7 +398,8 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 - **Personal data.** Screenshots can show whatever the scanned page showed; they are kept only
   as long as the privacy page says (`web/src/app/privacy`). Don't log scanned page content,
   report bodies, full client addresses (log the network) or a URL's path and query (log its
-  site with `LoggedUrl.of`).
+  site with `LoggedUrl.of`). An exception met while scanning can quote either: log
+  `LoggedError.of(e)`, never the exception itself.
 - **Dependencies.** Exact versions everywhere (`./check.sh deploy` refuses a range in
   `deploy/gcp/cost-stop/requirements.txt` and `deploy/gcp/cost-stop/requirements-dev.txt`, whose
   ruff also carries its hashes). Dependabot opens weekly updates for Maven, npm,

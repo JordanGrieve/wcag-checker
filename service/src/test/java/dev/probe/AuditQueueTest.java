@@ -1,6 +1,7 @@
 package dev.probe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.probe.audit.PageAudit;
 import dev.probe.browser.PageLoader;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -41,8 +43,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.unit.DataSize;
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * The queue and the worker against a real Postgres: claims under contention, leases running
@@ -408,6 +414,47 @@ class AuditQueueTest {
                 .doesNotContain("probe-request-secret")
                 .doesNotContain("/pages/escape.html")
                 .doesNotContain("/leak");
+    }
+
+    /**
+     * An error met while scanning can quote the page in its message. The log says which audit
+     * failed, what kind of error it was and where, and never what the page said.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailuresLogLineNeverQuotesThePage(CapturedOutput output) {
+        JsonMapper quotesThePage = JsonMapper.builder().addModule(new SimpleModule().addSerializer(String.class,
+                new StdSerializer<String>(String.class) {
+                    @Override
+                    public void serialize(String value, JsonGenerator to, SerializationContext context) {
+                        throw new IllegalStateException("can't write probe-page-text");
+                    }
+                })).build();
+        UUID id = jobs.insert(PageServer.url("/pages/titled.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, quotesThePage, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().failureCode()).isEqualTo("internal");
+        assertThat(output.getAll())
+                .contains("Audit " + id + " failed")
+                .contains("java.lang.IllegalStateException")
+                .contains("AuditWorker.store")
+                .doesNotContain("probe-page-text");
+    }
+
+    /**
+     * Postgres adds to an error the part of the JSON it was reading, which is the page's text. The
+     * driver is told to leave it out (logServerErrorDetail), so no message carries it anywhere.
+     */
+    @Test
+    void theDatabasesErrorsDontQuoteWhatTheyWereSent() {
+        jobs.insert("https://unstorable.test/");
+        AuditJobs.Claim claim = jobs.claim().orElseThrow();
+
+        assertThatThrownBy(() -> jobs.finish(claim, "{\"text\": \"probe-page-text\" oops}", null))
+                .hasStackTraceContaining("invalid input syntax for type json")
+                .satisfies(e -> assertThat(e).extracting(Throwables::getStackTrace).asString()
+                        .doesNotContain("probe-page-text"));
     }
 
     /**

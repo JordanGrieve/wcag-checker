@@ -1,7 +1,7 @@
 package dev.probe.worker;
 
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.PlaywrightException;
+import dev.probe.browser.LoggedError;
 import dev.probe.browser.LoggedUrl;
 import dev.probe.guard.UrlGuard;
 import dev.probe.jobs.AuditJobs;
@@ -63,13 +63,9 @@ public class CheckPages {
     SitePagesProbe.Found read(Page page) {
         try {
             return probe.read(page);
-        } catch (PlaywrightException e) {
-            log.warn("Couldn't read the other pages of {}: {}", LoggedUrl.of(page.url()), e.getMessage());
-            return null;
         } catch (RuntimeException e) {
-            // An answer that isn't what the probe promises. Its message can quote the page, so
-            // only its kind is logged.
-            log.warn("Couldn't understand the other pages of {}: {}", LoggedUrl.of(page.url()), e.getClass().getName());
+            // The browser's trouble, or an answer that isn't what the probe promises.
+            log.warn("Couldn't read the other pages of {}: {}", LoggedUrl.of(page.url()), LoggedError.inWords(e));
             return null;
         }
     }
