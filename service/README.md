@@ -40,7 +40,7 @@ project-structure skill), and Docker.
 
    ```bash
    curl -s -X POST localhost:8080/v1/audits -H 'Content-Type: application/json' -d '{"url": "https://example.com/"}'
-   # {"id":"…","status":"queued","check":null}
+   # {"id":"…","status":"queued","check":null,"cached":null}
    curl -s localhost:8080/v1/audits/<id>              # poll until "status" is "done" or "failed"
    curl -s localhost:8080/v1/audits/<id>/screenshot -o shot.jpg
    ```
@@ -49,7 +49,7 @@ project-structure skill), and Docker.
 
    ```bash
    curl -s -X POST localhost:8080/v1/audits -H 'Content-Type: application/json' -d '{"url": "https://example.com/", "pages": 5}'
-   # {"id":"…","status":"queued","check":"<check>"}
+   # {"id":"…","status":"queued","check":"<check>","cached":null}
    curl -s localhost:8080/v1/checks/<check>           # poll until "status" is "done"; each page's report is at /v1/audits/<id>
    ```
 
@@ -201,7 +201,7 @@ proxies really there, or clients can choose their own address. IPv6 is counted p
 **Browsers and the queue** (`AuditQueueTest`). At most `probe.worker.max-running` (4) audits
 run across all workers: claims take turns under a Postgres advisory lock and stop at the cap.
 Each worker process runs at most `probe.worker.max-browsers` (1) at once. With
-`probe.api.max-queued` (50) audits waiting, new submissions get 429 ("Probe is busy") with
+`probe.api.max-queued` (50) audits waiting, new submissions get 429 ("WCAG Checker is busy with other scans.") with
 `Retry-After: 60`; the contract's 429 is reused so the viewer needs no change.
 
 **Hard timeout** (`ScanLimitsTest`, `PageLoaderTest`, `AuditQueueTest`). At `probe.timeout`

@@ -82,8 +82,8 @@ With it set (FRONTEND-PLAN §5, "The scan flow in the frontend"):
   scan was started and when one can be: nobody is shown an old report as if it were new.
 - **Progress:** `/scan/` polls `GET /v1/audits/{id}` (`lib/scan-poll.ts`): at once, then every
   second while the audit moves on, waiting 1.5 times longer after each answer that changes
-  nothing (up to 5 seconds). Three network failures in a row (with 2 and 4 second waits) mean
-  the scanner is down; after ten minutes it stops asking. It stops for good on done, failed or
+  nothing (up to 5 seconds). Three failures in a row (with 2 and 4 second waits) end it: no answer,
+  a 5xx, or a 429 (waited out, when it says a minute or less). After ten minutes it stops asking. It stops for good on done, failed or
   not found, and when the page is left. The steps (Queued, Starting browser, Loading page,
   Measuring) are a list with the current one marked "(now)" and `aria-current="step"`, not by
   colour alone; a polite live region says each new step once, not on every poll.
