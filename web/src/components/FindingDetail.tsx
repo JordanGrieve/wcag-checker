@@ -5,8 +5,7 @@
 // code"), colours by name with their values, the page's own text drawn in each colour pair side
 // by side with its ratio, and a crop of the screenshot enlarged around the element.
 import type { RefObject } from "react";
-import { describeElement } from "@/lib/element";
-import type { Entry } from "@/lib/findings";
+import { findingSubject, type Entry } from "@/lib/findings";
 import { keyedTexts } from "@/lib/list-keys";
 import { findingMarkdown, findingTitle, githubIssue, type PageContext } from "@/lib/markdown";
 import type { Report } from "@/lib/report";
@@ -21,12 +20,13 @@ import {
   humanReviewReason,
   ownersWords,
   probeLabel,
+  quoted,
   ruleFoundHeading,
   ruleHelpLinkText,
   ruleUndecided,
   unavailableFixReason,
 } from "@/lib/words";
-import { ColourValue, ElementCode, quoted } from "./Bits";
+import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
@@ -65,8 +65,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
     scannedAt: report.target.scannedAt,
     notice: report.notice,
   };
-  const subject =
-    item.kind === "rule" ? `${item.finding.rule} on ${describeElement(item.finding)}` : quoted(item.finding.text);
+  const subject = findingSubject(item);
   const criteria = item.kind === "contrast-review" ? about.criteria : item.finding.criteria;
 
   return (

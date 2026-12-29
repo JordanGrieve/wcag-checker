@@ -364,6 +364,11 @@ export function unavailableGroupFixReason(
   }
 }
 
+/** A finding's text in quotes, or "(no text)". */
+export function quoted(text: string): string {
+  return text.trim() === "" ? "(no text)" : `“${text.trim()}”`;
+}
+
 /** Shown where a screenshot would be, when the browser couldn't load it (components/useImageFailed.ts). */
 export const SCREENSHOT_NOT_LOADED = "The screenshot couldn’t be loaded. Reload the page to try again.";
 

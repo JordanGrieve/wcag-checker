@@ -12,9 +12,17 @@ import { findingAnchor } from "@/lib/finding-key";
 import { REPORT_KEPT_DAYS } from "@/lib/privacy";
 import { OVERLAYS_PATH } from "@/lib/site";
 import type { ContrastFinding, HumanReview, Report } from "@/lib/report";
-import { SCAN_NOTICE, formatRatio, formatRequired, levelsWords, notTestedReason, pluralWord } from "@/lib/words";
+import {
+  SCAN_NOTICE,
+  formatRatio,
+  formatRequired,
+  levelsWords,
+  notTestedReason,
+  pluralWord,
+  quoted,
+} from "@/lib/words";
 import { Accordion, type AccordionItem } from "./Accordion";
-import { quoted } from "./Bits";
+
 import { CoverageTiles } from "./CoverageTiles";
 import { Crop } from "./Crop";
 import { Swatch } from "./Swatch";

@@ -3,8 +3,10 @@
 //
 // Each finding is named by findingKey / findingAnchor (finding-key.ts): the list rows link to
 // #<anchor>, and the detail is found again from the anchor.
+import { describeElement } from "./element";
 import { findingAnchor, findingKey } from "./finding-key";
 import type { ContrastFinding, HumanReview, NotTested, Report, RuleFinding } from "./report";
+import { quoted } from "./words";
 
 export type Owner = "design" | "development" | "content";
 export type Level = "A" | "AA" | "AAA";
@@ -52,6 +54,14 @@ export function findingLevel(item: DetailFinding): Level {
     case "rule":
       return item.finding.level;
   }
+}
+
+/**
+ * What a finding is about, in words: its text in quotes, or its element ("link “Read more”"). For
+ * a picture's alt text and a button's name, so never the rule's id, which means nothing read out.
+ */
+export function findingSubject(item: DetailFinding): string {
+  return item.kind === "rule" ? describeElement(item.finding) : quoted(item.finding.text);
 }
 
 function entry(item: DetailFinding): Entry {

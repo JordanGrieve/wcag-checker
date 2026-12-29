@@ -409,6 +409,34 @@ test.describe("finding detail", () => {
     }
   });
 
+  // A rule's id ("focus-not-obscured") is for a developer to look up, not for a name read out.
+  test("names pictures, buttons and links by the element, never by a rule's id", async ({ page }) => {
+    const entries = entriesFor(fixtureJson("interaction")).filter((e) => e.item.kind === "rule");
+    const covered = entries.find((e) => e.item.kind === "rule" && e.item.finding.rule === "focus-not-obscured")!;
+    await page.goto(`/example/keyboard/#${covered.anchor}`);
+    const detail = page.locator("section.detail");
+    await expect(detail.getByRole("img")).toHaveAccessibleName(
+      "Screenshot of the page around link “Under the bar”, with the element outlined.",
+    );
+    await expect(
+      detail.getByRole("button", { name: "Copy as issue, link “Under the bar”", exact: true }),
+    ).toBeVisible();
+
+    // Those that couldn't be an ordinary word ("reflow" is one).
+    const rules = [...new Set(entries.map((e) => e.rule))].filter((rule) => rule.includes("-"));
+    expect(rules.length).toBeGreaterThan(5);
+    // Every list, opened or not, and the printout's copy of each finding.
+    const names = await page
+      .locator("article.report")
+      .evaluate((report) => [
+        ...Array.from(report.querySelectorAll("img"), (img) => img.alt),
+        ...Array.from(report.querySelectorAll("[aria-label]"), (el) => el.getAttribute("aria-label") ?? ""),
+        ...Array.from(report.querySelectorAll(".visually-hidden"), (el) => el.textContent),
+      ]);
+    expect(names.filter((name) => name.includes("“Under the bar”")).length).toBeGreaterThan(3);
+    expect(names.filter((name) => rules.some((rule) => name.includes(rule)))).toEqual([]);
+  });
+
   test("copies the finding as an issue and as Markdown", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const report = fixtureJson("audit");

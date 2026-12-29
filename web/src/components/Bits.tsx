@@ -3,11 +3,6 @@ import { describeElement, type ElementFacts } from "@/lib/element";
 import { colourWords } from "@/lib/words";
 import { CopyButton } from "./CopyButton";
 
-/** A finding's text in quotes, or "(no text)". */
-export function quoted(text: string): string {
-  return text.trim() === "" ? "(no text)" : `“${text.trim()}”`;
-}
-
 /** A colour in words, with a small sample beside it. The sample is decoration: the colour is written out. */
 export function ColourValue({ colour }: { colour: string }) {
   return (

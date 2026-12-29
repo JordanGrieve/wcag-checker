@@ -28,6 +28,7 @@ import {
   type Filters,
   type Tab,
   type TabCount,
+  findingSubject,
 } from "@/lib/findings";
 import { useRef } from "react";
 import { describeElement, elementNoun } from "@/lib/element";
@@ -51,6 +52,7 @@ import {
   plural,
   probeLabel,
   probeName,
+  quoted,
   ruleFoundHeading,
   ruleHelpLinkText,
   ruleUndecided,
@@ -58,7 +60,7 @@ import {
   TAB_LABELS,
 } from "@/lib/words";
 import { Accordion, type AccordionItem } from "./Accordion";
-import { ColourValue, ElementCode, quoted } from "./Bits";
+import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
@@ -289,10 +291,9 @@ function findingItem(
   const item = entry.item;
   const shot = shotFor(item.finding, report, imageUrl, reflowImageUrl);
   const about = item.finding.about;
-  const subject =
-    item.kind === "rule" ? `${item.finding.rule} on ${describeElement(item.finding)}` : quoted(item.finding.text);
-  const name = item.kind === "rule" ? item.finding.description : quoted(item.finding.text);
-  const kind = capitalised(item.kind === "rule" ? describeElement(item.finding) : elementNoun(item.finding));
+  const subject = findingSubject(item);
+  const name = item.kind === "rule" ? item.finding.description : subject;
+  const kind = capitalised(item.kind === "rule" ? subject : elementNoun(item.finding));
   const measure = measured(entry);
   return {
     key: entry.key,
@@ -319,7 +320,12 @@ function findingItem(
         <FindingBrief entry={entry} subject={subject} />
         <p className="finding-more">
           <a className="target-link" href={`#${entry.anchor}`}>
-            See the whole finding<span className="visually-hidden">: {subject}</span>
+            See the whole finding
+            {/* What is wrong too: one element can have several findings. */}
+            <span className="visually-hidden">
+              : {name}
+              {item.kind === "rule" && `, ${subject}`}
+            </span>
           </a>
         </p>
       </div>
