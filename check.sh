@@ -377,7 +377,11 @@ changed_areas() {
   local wanted=(repo)
   grep -qE '^(deploy/|\.github/workflows/deploy-checks\.yml)' <<< "$files" && wanted+=(deploy)
   grep -qE '^(web/|schema/|\.github/scripts/|\.github/workflows/web\.yml)' <<< "$files" && wanted+=(web web-build)
-  grep -qE '^(web/|\.github/workflows/other-browsers\.yml)' <<< "$files" && wanted+=(other-browsers)
+  if grep -qE '^(web/|\.github/workflows/other-browsers\.yml)' <<< "$files"; then
+    # It tests the builds web-build makes.
+    if [[ " ${wanted[*]} " != *" web-build "* ]]; then wanted+=(web-build); fi
+    wanted+=(other-browsers)
+  fi
   # The probes' ESLint and Prettier run in the web area, with the website's tools.
   if grep -qE '^probes/' <<< "$files" && [[ " ${wanted[*]} " != *" web "* ]]; then wanted+=(web); fi
   grep -qE '^(service/|probes/|schema/|content/|web/fixtures/|\.github/workflows/ci\.yml)' <<< "$files" && wanted+=(service)
