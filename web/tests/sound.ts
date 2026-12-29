@@ -201,6 +201,13 @@ function problems(): string[] {
   for (const el of document.querySelectorAll("a a, a button, button a, button button, label button")) {
     found.push(`a control inside a control: ${say(el)}`);
   }
+  // A <time> is written as HTML allows: at most three digits of a second, and the engine gives up to nine.
+  for (const time of document.querySelectorAll("time")) {
+    const written = time.getAttribute("datetime") ?? time.textContent ?? "";
+    if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,3})?)?(Z|[+-]\d\d:\d\d))?$/.test(written)) {
+      found.push(`a time HTML can't read: ${say(time)}`);
+    }
+  }
   // Two links with the same words go to the same place (2.4.9), wherever they are.
   const places = new Map<string, string>();
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {

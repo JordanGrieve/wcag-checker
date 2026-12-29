@@ -9,8 +9,9 @@
 import type { ReactNode, RefObject } from "react";
 import { frameLabel, isWebAddress, reportSource, reportTitle } from "@/lib/overview";
 import type { Report } from "@/lib/report";
-import { SCREENSHOT_NOT_LOADED, formatScanDate } from "@/lib/words";
+import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
 import { CopyLinkButton } from "./CopyButton";
+import { ScanTime } from "./ScanTime";
 import { Button } from "./ui/Button";
 import { useImageFailed } from "./useImageFailed";
 
@@ -58,7 +59,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
         </div>
         <ul className="band-pills" aria-label="How it was scanned">
           <li>
-            <time dateTime={target.scannedAt}>{formatScanDate(target.scannedAt)}</time>
+            <ScanTime at={target.scannedAt} />
           </li>
           <li>{c.browser}</li>
           <li>
@@ -112,8 +113,7 @@ export function CompactReportHeader({ report, headingRef, actions }: Omit<Props,
             {reportTitle(report)}
           </h2>
           <p className="band-facts">
-            Scanned <time dateTime={target.scannedAt}>{formatScanDate(target.scannedAt)}</time> · {c.viewportWidth}×
-            {c.viewportHeight}
+            Scanned <ScanTime at={target.scannedAt} /> · {c.viewportWidth}×{c.viewportHeight}
             <span className="visually-hidden"> CSS pixels</span>
           </p>
           <ReportActions>{actions}</ReportActions>
