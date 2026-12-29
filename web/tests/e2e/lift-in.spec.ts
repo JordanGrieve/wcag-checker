@@ -126,13 +126,17 @@ test.describe("as a page opens", () => {
   ]) {
     test(`${path}: what is in view rises into place, readable all the way, and ends in place`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      // How see-through each part is as its rise begins, and through the wait before it (the same
-      // first keyframe). Faded in, the hero counted as shown a second after it could have been.
+      // How see-through each part in view is as its rise begins, and through the wait before it (the
+      // same first keyframe). Faded in, the hero counted as shown a second after it could have been.
+      // Not those below the window: they are hidden until they scroll up into it, and one can be by
+      // the time its rise is told of.
       await page.addInitScript(() => {
         const starts: string[] = [];
         Object.assign(window, { starts });
         document.addEventListener("animationstart", (event) => {
-          if (event.animationName === "lift-in") starts.push(getComputedStyle(event.target as Element).opacity);
+          const part = event.target as Element;
+          if (event.animationName !== "lift-in" || part.getBoundingClientRect().top >= window.innerHeight) return;
+          starts.push(getComputedStyle(part).opacity);
         });
       });
       await page.goto(path);
