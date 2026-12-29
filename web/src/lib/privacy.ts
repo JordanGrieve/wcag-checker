@@ -17,8 +17,12 @@ export const REPORT_KEPT_DAYS = 7;
  */
 export const LIMIT_COUNTS_KEPT_DAYS = 2;
 
-/** Days Google Cloud keeps the scanner's logs (Cloud Logging's default, which nothing in deploy/ changes). */
+/**
+ * Days Google Cloud keeps the scanner's logs (Cloud Logging's default, which nothing in deploy/
+ * changes). Its default place too, "global": any of Google's data centres, so the page can't say
+ * London for them, as it does for the scanner and its database.
+ */
 export const LOGS_KEPT_DAYS = 30;
 
 /** When the page was last changed, as the page writes it. */
-export const PRIVACY_UPDATED_TEXT = "23 December 2026";
+export const PRIVACY_UPDATED_TEXT = "29 December 2026";

@@ -44,7 +44,7 @@ const KEPT: Kept[] = [
   },
   {
     what: "The scanner’s logs",
-    note: "Each page scanned and, if a request fails with an error, the IP address it came from.",
+    note: "The site of each page scanned and, if a request fails with an error, the IP address it came from.",
     days: LOGS_KEPT_DAYS,
   },
 ];
@@ -87,7 +87,7 @@ const PROCESSORS: RuledRow[] = [
   },
   {
     title: "Google Cloud",
-    detail: "Runs the scanner, in London, and keeps its logs.",
+    detail: "Runs the scanner, in London, and keeps its logs, which may be stored outside the UK.",
     link: { href: "https://cloud.google.com/terms/cloud-privacy-notice", words: "Google Cloud’s privacy notice" },
   },
   {
@@ -192,8 +192,9 @@ export default function Privacy() {
             <h2 id="others-heading">Who else handles it</h2>
             <p className="band-lead">
               These companies only provide their service, under their own data protection terms. Vercel and Cloudflare
-              serve visitors from all over the world, so your request may be handled outside the UK, under the
-              safeguards in those terms. Nothing is shared with anyone else.
+              serve visitors from all over the world, and Google Cloud doesn&rsquo;t keep logs in one country, so some
+              of this may be handled outside the UK, under the safeguards in those terms. Nothing is shared with anyone
+              else.
             </p>
           </div>
           <RuledRows rows={PROCESSORS} />
