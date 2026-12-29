@@ -2,6 +2,7 @@
 // fill the window, sliding in from the right, and the page behind is inert. On a wide window
 // the links show as they are.
 import { expect, test, type Page } from "@playwright/test";
+import { slowSlide } from "../slides";
 
 const site = (page: Page) => page.getByRole("navigation", { name: "Site" });
 const menu = (page: Page) => site(page).getByRole("button", { name: "Menu" });
@@ -141,8 +142,11 @@ test.describe("site menu animation", () => {
     await menu(page).focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => panel(page).evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
+    await slowSlide(page, "#site-menu");
     await page.keyboard.press("Enter");
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("Tab");
+    expect(await panel(page).isVisible(), "still sliding out as Tab is pressed").toBe(true);
     await expect(panel(page)).toBeHidden();
     await expect(page.locator(":focus")).toBeVisible();
     expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
