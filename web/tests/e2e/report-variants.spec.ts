@@ -83,6 +83,21 @@ test("with nothing failed and nothing for a person to look at, where the problem
   await expect(page.getByText("Nothing on this page is in the failed list.")).toBeVisible();
 });
 
+test("says how many files the page was measured without, when the scanner stopped any", async ({ page }) => {
+  const conditions = page.locator(".conditions");
+  await showReport(page, audit, true);
+  await expect(conditions.locator("dt", { hasText: "Not loaded" })).toHaveCount(0);
+
+  const inside = await conditions.locator("dt", { hasText: "Not looked inside" }).locator("+ dd").innerText();
+  const limitations = [...audit.limitations, { kind: "stopped-request", count: 3 }];
+  await showReport(page, { ...audit, limitations }, true);
+  await expect(conditions.locator("dt", { hasText: "Not loaded" }).locator("+ dd")).toHaveText(
+    "The page asked for 3 files or connections the scanner doesn't allow: too big, too many, or somewhere a scan " +
+      "never goes. The page was measured without them, so it may look different to you.",
+  );
+  await expect(conditions.locator("dt", { hasText: "Not looked inside" }).locator("+ dd")).toHaveText(inside);
+});
+
 test.describe("header band", () => {
   test("leaves the screenshot's frame out when there is no screenshot, and the text takes the width", async ({
     page,

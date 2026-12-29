@@ -448,6 +448,21 @@ class AuditQueueTest {
         assertThat(audit.reportBytes()).isNull();
     }
 
+    /**
+     * Files the scan's own rules and limits kept from the page are counted in its report, since it
+     * was measured without them. A file whose site doesn't exist isn't: nobody's browser gets it.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void theReportSaysHowManyFilesThePageWasMeasuredWithout() {
+        UUID id = jobs.insert(PageServer.url("/pages/stopped-requests.html"));
+        PageLoader small = new PageLoader(PageLoader.Limits.DEFAULT.withRequests(400, 3));
+        new AuditWorker(jobs, guard, small, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        JsonNode limitations = json.readTree(jobs.report(id).orElseThrow()).get("limitations");
+        assertThat(limitations).hasToString("[{\"kind\":\"stopped-request\",\"count\":3}]");
+    }
+
     /** A page past a limit that ends its scan (its workers' WebSockets) fails, saying so, and isn't tried again. */
     @Test
     @Timeout(value = 120, unit = TimeUnit.SECONDS)

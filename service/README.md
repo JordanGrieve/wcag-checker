@@ -118,6 +118,8 @@ local-use `64:ff9b:1::/48`, SIIT, 6to4, Teredo). Refused before any lookup: `loc
 `*.localhost` (Chromium answers those itself), user info (`http://example.com@10.0.0.1/`), IPv6
 zones, and any address not written as four plain decimal numbers (`2130706433`, `0177.0.0.1`,
 `0x7f.1`, `127.1`), because Chromium and Java read those differently. Only http(s) on 80 or 443.
+What a page asks for is judged by its scheme, host and port alone: its path may hold characters
+browsers send as they are and Java's `URI` refuses (`urls.WebUrl`).
 
 **Every request the browser makes** (`browser.RequestFilter`, `BrowserRequestsTest`). Chromium's
 request routing sees only the first request of a redirect chain, not the hops (there is a test
@@ -140,8 +142,9 @@ an answer from a private address never reaches the page. Also:
   refused, and so is whatever would take all of them past 100 MB together. An answer is judged by
   its `Content-Length`, or, sent without one, by what arrived;
 - a refused page fails the audit as `blocked-address` (or `load-failed` when the reason is not
-  an address, such as a port); a refused subresource just fails in the page, and the refusals
-  are logged (the report is unchanged).
+  an address, such as a port); a refused subresource just fails in the page. The refusals are
+  logged, and the report says how many addresses the page was measured without (`limitations`,
+  `stopped-request`), leaving out names that don't exist, which no browser could load.
 
 The tests run on 127.0.0.1, which the real guard refuses. Their seam is `PageServerGuard`, a
 subclass in the test sources that lets exactly the test page server through. It is not in the

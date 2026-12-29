@@ -15,8 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -295,6 +297,16 @@ public class PageLoader {
      * @throws PlaywrightException if the browser cannot start or the page cannot be loaded
      */
     public <T> T withPage(URI url, Duration limit, RequestGate gate, Consumer<Stage> progress, Function<Page, T> work) {
+        return withPage(url, limit, gate, progress, (page, withheld) -> work.apply(page));
+    }
+
+    /**
+     * As above, for work that also wants to know what the page has gone without: the second
+     * argument says how many different addresses it asked for and the scan's rules and limits
+     * stopped, so far.
+     */
+    public <T> T withPage(URI url, Duration limit, RequestGate gate, Consumer<Stage> progress,
+            BiFunction<Page, IntSupplier, T> work) {
         progress.accept(Stage.STARTING_BROWSER);
         Driver driver = startDriver();
         Watchdog watchdog = new Watchdog(limit, driver::kill);
@@ -317,7 +329,7 @@ public class PageLoader {
                 progress.accept(Stage.LOADING_PAGE);
                 load(page, url, filter);
                 progress.accept(Stage.MEASURING);
-                return work.apply(page);
+                return work.apply(page, filter::withheld);
             } catch (RuntimeException e) {
                 // Whatever broke first, and however it was wrapped, it broke because the page was closed.
                 if (filter.stopped() != null) {

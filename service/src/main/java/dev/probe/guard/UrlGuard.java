@@ -55,6 +55,8 @@ public class UrlGuard {
     /** Why a URL was refused. The names are the API's {@code error} codes. */
     public enum Reason {
         INVALID_URL("invalid-url"),
+        /** The name isn't in DNS: no browser could load it either. */
+        NO_SUCH_SITE("invalid-url"),
         BLOCKED_ADDRESS("blocked-address");
 
         private final String code;
@@ -169,7 +171,7 @@ public class UrlGuard {
         try {
             addresses = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new Rejected(Reason.INVALID_URL, "Couldn't find a site called " + host + ".");
+            throw new Rejected(Reason.NO_SUCH_SITE, "Couldn't find a site called " + host + ".");
         }
         // Every address, not just the first: a name can list a public and a private one, and
         // the browser may pick either.

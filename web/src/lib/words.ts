@@ -6,7 +6,7 @@ import { REPORT_KEPT_DAYS } from "./privacy";
 import type { Check, CheckAudit, EarlierScan, FailureCode, RateLimit } from "./scan-api";
 import type { ScanClosed } from "./scan-status";
 import type { ReportTab } from "./url-state";
-import type { ContrastFinding, HumanReview, NotTested } from "./report";
+import type { ContrastFinding, HumanReview, Limitation, NotTested } from "./report";
 
 /**
  * A contrast ratio for display, as "6.10:1". Rounded down, never up (the schema's rule), so a
@@ -367,10 +367,20 @@ export function unavailableGroupFixReason(
 /** Shown where a screenshot would be, when the browser couldn't load it (components/useImageFailed.ts). */
 export const SCREENSHOT_NOT_LOADED = "The screenshot couldn’t be loaded. Reload the page to try again.";
 
-export function limitationText(kind: "shadow-root" | "frame", count: number): string {
-  return kind === "frame"
-    ? `${plural(count, "frame", "frames")} (iframe or frame): the text inside wasn't measured.`
-    : `${plural(count, "element", "elements")} with a shadow root: the text inside wasn't measured.`;
+/** One thing the scan went without, as a sentence. */
+export function limitationText({ kind, count }: Limitation): string {
+  switch (kind) {
+    case "frame":
+      return `${plural(count, "frame", "frames")} (iframe or frame): the text inside wasn't measured.`;
+    case "shadow-root":
+      return `${plural(count, "element", "elements")} with a shadow root: the text inside wasn't measured.`;
+    case "stopped-request":
+      return (
+        `The page asked for ${plural(count, "file or connection", "files or connections")} the scanner doesn't allow: ` +
+        `too big, too many, or somewhere a scan never goes. The page was measured without ` +
+        `${count === 1 ? "it" : "them"}, so it may look different to you.`
+      );
+  }
 }
 
 /** "level AA", or "levels A, AA and AAA". */

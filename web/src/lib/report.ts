@@ -14,6 +14,7 @@ export type {
   HumanReview,
   Interaction,
   Keyboard,
+  Limitation,
   NotTested,
   ProbeReport as Report,
   Reflow,

@@ -176,9 +176,19 @@ class UrlGuardTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "   ", "not a url", "example.com", "ftp://public.test/", "file:///etc/passwd",
         "javascript:alert(1)", "mailto:a@public.test", "https://public.test:8080/", "https://public.test:22/",
-        "https://no-such-host.test/", "http://a_b/", "ws://public.test/"})
+        "http://a_b/", "ws://public.test/"})
     void refusesWhatIsNotAnHttpUrlOnAStandardPort(String url) {
         assertInvalid(url);
+    }
+
+    @Test
+    void refusesANameThatIsNotInDns() {
+        assertThatThrownBy(() -> guard.check("https://no-such-host.test/"))
+                .isInstanceOfSatisfying(UrlGuard.Rejected.class, r -> {
+                    assertThat(r.reason()).isEqualTo(UrlGuard.Reason.NO_SUCH_SITE);
+                    assertThat(r.reason().code()).as("the API's code for it").isEqualTo("invalid-url");
+                    assertThat(r).hasMessage("Couldn't find a site called no-such-host.test.");
+                });
     }
 
     @Test

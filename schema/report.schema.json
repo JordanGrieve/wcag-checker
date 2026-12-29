@@ -636,17 +636,17 @@
       }
     },
     "limitation": {
-      "description": "A kind of content the contrast probe does not measure yet.",
+      "description": "Something the scan went without: content the contrast probe does not measure yet, or files the page asked for and did not get.",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "count"],
       "properties": {
         "kind": {
-          "description": "shadow-root: elements with a shadow root, whose content is not measured. frame: iframes and frames, whose content is not measured.",
-          "enum": ["shadow-root", "frame"]
+          "description": "shadow-root: elements with a shadow root, whose content is not measured. frame: iframes and frames, whose content is not measured. stopped-request: addresses the page asked for that the hosted scanner's rules and limits stopped, so the page was measured without them.",
+          "enum": ["shadow-root", "frame", "stopped-request"]
         },
         "count": {
-          "description": "How many there were on the page.",
+          "description": "How many there were on the page. For stopped-request, how many different addresses.",
           "type": "integer",
           "minimum": 1
         }

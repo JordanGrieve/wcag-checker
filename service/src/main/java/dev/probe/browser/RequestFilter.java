@@ -16,6 +16,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -79,6 +80,8 @@ final class RequestFilter {
     private int requests;
     private final Map<String, Integer> requestsByHost = new HashMap<>();
     private final List<String> refused = new ArrayList<>();
+    /** What the page asked for and the scan kept from it, though a visitor's browser might load it. */
+    private final Set<String> withheld = new HashSet<>();
     /** The WebSockets let through by {@link #handleWebSocket} that the browser hasn't opened yet. */
     private final List<String> expectedSockets = new ArrayList<>();
     /** WebSockets that opened without {@link #handleWebSocket} being asked: those of workers. */
@@ -134,6 +137,15 @@ final class RequestFilter {
         return List.copyOf(refused);
     }
 
+    /**
+     * How many different addresses the page asked for and didn't get because of the scan's own
+     * rules and limits. A file that is missing, or whose site doesn't exist, isn't counted: a
+     * visitor's browser wouldn't get it either.
+     */
+    int withheld() {
+        return withheld.size();
+    }
+
     private void handle(Route route) {
         Request request = route.request();
         String url = request.url();
@@ -151,7 +163,7 @@ final class RequestFilter {
         }
         Optional<String> overLimit = countRequest(url, sentSize(request, url));
         if (overLimit.isPresent()) {
-            fail(route, isPage, overLimit.get());
+            withhold(route, isPage, overLimit.get());
             return;
         }
         try {
@@ -177,7 +189,7 @@ final class RequestFilter {
                 return;
             }
             if (hops >= limits.maxRedirects()) {
-                fail(route, false, "more than " + limits.maxRedirects() + " redirects");
+                withhold(route, false, "more than " + limits.maxRedirects() + " redirects");
                 return;
             }
             Optional<RequestGate.Refusal> refusal = gate.refuse(next);
@@ -188,7 +200,7 @@ final class RequestFilter {
             // The driver sends the body again on every hop.
             Optional<String> overLimit = countRequest(next, sentSize(request, next));
             if (overLimit.isPresent()) {
-                fail(route, false, overLimit.get());
+                withhold(route, false, overLimit.get());
                 return;
             }
             Route.FetchOptions options = new Route.FetchOptions().setUrl(next).setMaxRedirects(0);
@@ -219,7 +231,7 @@ final class RequestFilter {
         }
         if (size > limits.maxResponseBytes() || bytes + size > limits.maxTotalBytes()) {
             response.dispose();
-            fail(route, isPage, size > limits.maxResponseBytes()
+            withhold(route, isPage, size > limits.maxResponseBytes()
                     ? "larger than " + size(limits.maxResponseBytes())
                     : "the page's files add up to more than " + size(limits.maxTotalBytes()));
             return;
@@ -274,7 +286,8 @@ final class RequestFilter {
         if (reason == null) {
             return Optional.empty();
         }
-        return Optional.of(new RequestGate.Refusal(true, "The scanner's network proxy refused it: " + reason.strip()));
+        return Optional.of(new RequestGate.Refusal(RequestGate.Why.BLOCKED_ADDRESS,
+                "The scanner's network proxy refused it: " + reason.strip()));
     }
 
     /**
@@ -298,12 +311,14 @@ final class RequestFilter {
         Optional<RequestGate.Refusal> refusal = gate.refuse(socket.url());
         if (refusal.isPresent()) {
             refused.add(socket.url());
+            countWithheld(socket.url(), refusal.get());
             socket.close();
             return;
         }
         Optional<String> overLimit = countRequest(socket.url(), socket.url().length());
         if (overLimit.isPresent()) {
             refused.add(socket.url());
+            withheld.add(socket.url());
             socket.close();
             return;
         }
@@ -368,8 +383,22 @@ final class RequestFilter {
         }
     }
 
+    private void countWithheld(String url, RequestGate.Refusal refusal) {
+        if (refusal.why() != RequestGate.Why.NO_SUCH_SITE) {
+            withheld.add(url);
+        }
+    }
+
+    /** Fails a request that goes past one of the scan's limits. */
+    private void withhold(Route route, boolean isPage, String message) {
+        withheld.add(route.request().url());
+        fail(route, isPage, message);
+    }
+
     private void refuse(Route route, String url, boolean isPage, RequestGate.Refusal refusal) {
         refused.add(url);
+        // As the page asked for it, not the redirect hop refused: one file, counted once.
+        countWithheld(route.request().url(), refusal);
         if (isPage) {
             outcome = new Refused(refusal);
         }

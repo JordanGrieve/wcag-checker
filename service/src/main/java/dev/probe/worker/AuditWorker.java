@@ -197,12 +197,12 @@ public class AuditWorker {
                         reached[0] = stage;
                         jobs.stage(claim, stageName(stage));
                     },
-                    page -> {
+                    (page, withheld) -> {
                         Optional<String> check = botChecks.waitOut(page);
                         if (check.isPresent()) {
                             throw new BotCheckPage.Shown(check.get());
                         }
-                        made[0] = audit.run(page, url, screenshot);
+                        made[0] = audit.run(page, url, screenshot).withStoppedRequests(withheld.getAsInt());
                         if (claim.firstOfCheck() && timeLeft(started).compareTo(TIME_TO_FIND_PAGES) >= 0) {
                             found[0] = checkPages.read(page);
                         }
@@ -312,7 +312,11 @@ public class AuditWorker {
     }
 
     private static RequestGate.Refusal refusal(UrlGuard.Rejected e) {
-        return new RequestGate.Refusal(e.reason() == UrlGuard.Reason.BLOCKED_ADDRESS, e.getMessage());
+        return new RequestGate.Refusal(switch (e.reason()) {
+            case BLOCKED_ADDRESS -> RequestGate.Why.BLOCKED_ADDRESS;
+            case NO_SUCH_SITE -> RequestGate.Why.NO_SUCH_SITE;
+            case INVALID_URL -> RequestGate.Why.NOT_ALLOWED;
+        }, e.getMessage());
     }
 
     /**
