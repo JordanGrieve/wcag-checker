@@ -1,8 +1,12 @@
+"use client";
+
 // A finding's place on the evidence screenshot: the screenshot cropped around the element,
 // with the element outlined. One image serves every finding; CSS does the cropping, in
 // percentages, so it scales with the page (320px wide or 400% zoom).
 import { cropFor, cropLayout, type Rect } from "@/lib/crop";
 import type { Evidence } from "@/lib/report";
+import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
+import { useImageFailed } from "./useImageFailed";
 
 interface Props {
   box: Rect | null;
@@ -13,6 +17,7 @@ interface Props {
 }
 
 export function Crop({ box, evidence, imageUrl, subject }: Props) {
+  const { failed, image: screenshot } = useImageFailed(imageUrl);
   if (evidence === null) {
     return <p className="crop-note">No screenshot: this scan was run without one (probe --screenshot).</p>;
   }
@@ -32,12 +37,16 @@ export function Crop({ box, evidence, imageUrl, subject }: Props) {
   if (crop === null) {
     return <p className="crop-note">No crop: the element&rsquo;s box lies outside the screenshot.</p>;
   }
+  if (failed) {
+    return <p className="crop-note">{SCREENSHOT_NOT_LOADED}</p>;
+  }
   const layout = cropLayout(crop, image);
   return (
     <figure className="crop">
       <div className="crop-frame" style={{ aspectRatio: layout.aspectRatio, maxWidth: `${layout.shownWidth}px` }}>
         {/* A plain img: the screenshot is a local file or object URL, with no optimiser to go through. */}
         <img
+          {...screenshot}
           className="crop-image"
           src={imageUrl}
           alt={`Screenshot of the page around ${subject}, with the element outlined.`}

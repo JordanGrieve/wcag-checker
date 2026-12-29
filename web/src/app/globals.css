@@ -2126,6 +2126,17 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   object-position: top;
 }
 
+/* In its place when it couldn't be loaded: the same space, or more when the words need it. */
+.shot-missing {
+  display: grid;
+  place-content: center;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--color-muted);
+}
+
 @media (width >= 56rem) {
   .report-band-full.has-shot .report-band-inner {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);

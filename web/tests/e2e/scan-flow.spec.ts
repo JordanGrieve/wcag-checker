@@ -754,6 +754,22 @@ test.describe("scan flow", () => {
     await expect(page.locator(".detail-where img")).toHaveAttribute("src", /\/screenshot-320$/);
   });
 
+  test("says a screenshot couldn't be loaded, in words, wherever it would have been", async ({ page }) => {
+    // The scanner refuses a screenshot when one address asks for too many, and deletes them after a week.
+    await page.route(/\/screenshot(-320)?$/, (route) => route.fulfill({ status: 429, body: "{}" }));
+    const problem = "The screenshot couldn’t be loaded. Reload the page to try again.";
+    await page.goto(`/r/?id=${presets.done.reflow}`);
+    await expect(page.getByTestId("report-band").getByText(problem)).toBeVisible();
+
+    await page.getByRole("navigation", { name: "In this report" }).getByRole("link", { name: "Narrow screen" }).click();
+    await expect(page.locator("#reflow").getByText(problem)).toBeVisible();
+
+    await page.getByTestId("reflow-counts").getByRole("link", { name: "2 failures" }).click();
+    await openFirstFinding(page, "failed");
+    await expect(page.locator(".detail-where").getByText(problem)).toBeVisible();
+    await expect(page.locator("article.report img")).toHaveCount(0);
+  });
+
   test("shows the page's headings and landmarks on the Page structure tab", async ({ page }) => {
     await page.goto(`/r/?id=${presets.done.structure}`);
     await page

@@ -364,6 +364,9 @@ export function unavailableGroupFixReason(
   }
 }
 
+/** Shown where a screenshot would be, when the browser couldn't load it (components/useImageFailed.ts). */
+export const SCREENSHOT_NOT_LOADED = "The screenshot couldn’t be loaded. Reload the page to try again.";
+
 export function limitationText(kind: "shadow-root" | "frame", count: number): string {
   return kind === "frame"
     ? `${plural(count, "frame", "frames")} (iframe or frame): the text inside wasn't measured.`

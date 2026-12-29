@@ -1,3 +1,5 @@
+"use client";
+
 // The Narrow screen tab: the page laid out 320 pixels wide (the reflow check, WCAG 1.4.10), what
 // reached past the window's right edge, and the screenshot taken at that width with each of those
 // elements outlined and the window's edge marked. The outlines are decoration (hidden from
@@ -5,10 +7,12 @@
 import { entriesFor, type Entry } from "@/lib/findings";
 import { edgePlace, reflowSentence } from "@/lib/reflow";
 import type { Report } from "@/lib/report";
+import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
 import { CountLinks, EvidenceItem, EvidenceList } from "./EvidenceList";
 import { ScreenshotMap } from "./ScreenshotMap";
 import type { ViewTarget } from "./ViewLink";
 import { StateTag } from "./ui/Tag";
+import { useImageFailed } from "./useImageFailed";
 
 interface Props {
   report: Report;
@@ -23,6 +27,7 @@ export function ReflowView({ report, reflowImageUrl, failedTo, humanTo }: Props)
   const entries = entriesFor(report).filter((e) => e.probe === "reflow");
   const evidence = reflow?.evidence ?? null;
   const edge = reflow === null ? null : edgePlace(reflow);
+  const { failed: imageFailed, image: screenshot } = useImageFailed(reflowImageUrl);
 
   return (
     <>
@@ -53,8 +58,9 @@ export function ReflowView({ report, reflowImageUrl, failedTo, humanTo }: Props)
         </>
       )}
 
+      {imageFailed && <p className="chart-note">{SCREENSHOT_NOT_LOADED}</p>}
       <div className="reflow-columns">
-        {evidence !== null && reflowImageUrl !== null && (
+        {evidence !== null && reflowImageUrl !== null && !imageFailed && (
           <figure className="reflow-map">
             {/* A tall page scrolls inside this box, which takes focus so a keyboard can scroll it too. */}
             <div
@@ -67,6 +73,7 @@ export function ReflowView({ report, reflowImageUrl, failedTo, humanTo }: Props)
                 size="actual"
                 image={evidence}
                 imageUrl={reflowImageUrl}
+                screenshot={screenshot}
                 alt="Screenshot of the page 320 pixels wide, with what reaches past the window's right edge outlined. The list below names the same elements in words."
                 markers={entries.map((entry) => ({
                   key: entry.key,

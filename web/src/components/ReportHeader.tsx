@@ -9,9 +9,10 @@
 import type { ReactNode, RefObject } from "react";
 import { frameLabel, isWebAddress, reportSource, reportTitle } from "@/lib/overview";
 import type { Report } from "@/lib/report";
-import { formatScanDate } from "@/lib/words";
+import { SCREENSHOT_NOT_LOADED, formatScanDate } from "@/lib/words";
 import { CopyLinkButton } from "./CopyButton";
 import { Button } from "./ui/Button";
+import { useImageFailed } from "./useImageFailed";
 
 interface Props {
   report: Report;
@@ -27,6 +28,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
   const c = report.conditions;
   const title = reportTitle(report);
   const shot = report.evidence !== null && imageUrl !== null;
+  const { failed: imageFailed, image: screenshot } = useImageFailed(imageUrl);
   const classes = ["report-band", "band-white", "report-band-full", shot ? "has-shot" : "no-shot"];
   return (
     <header className={classes.join(" ")} data-testid="report-band">
@@ -76,12 +78,18 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
               <span className="shot-dot" />
               <span className="shot-host">{frameLabel(target.finalUrl)}</span>
             </div>
-            {/* A plain img: the screenshot is a local file, an object URL or the scanner's own address. */}
-            <img
-              className="shot-image"
-              src={imageUrl}
-              alt={`Screenshot of ${title} taken by the scan: the top of the page, as WCAG Checker saw it.`}
-            />
+            {imageFailed ? (
+              // In the picture's own space, so the page doesn't move under anyone reading it.
+              <p className="shot-missing">{SCREENSHOT_NOT_LOADED}</p>
+            ) : (
+              // A plain img: the screenshot is a local file, an object URL or the scanner's own address.
+              <img
+                {...screenshot}
+                className="shot-image"
+                src={imageUrl}
+                alt={`Screenshot of ${title} taken by the scan: the top of the page, as WCAG Checker saw it.`}
+              />
+            )}
           </figure>
         )}
       </div>

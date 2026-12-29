@@ -36,6 +36,26 @@ test("lists every stop Tab reached, in order, with its name, role and findings",
   await expect(page.locator("section.detail")).toContainText("What WCAG Checker measured");
 });
 
+test("says the screenshot couldn't be loaded, even when it failed before the page's JavaScript ran", async ({
+  page,
+}) => {
+  let refused = 0;
+  await page.route(/\/interaction\.[^/]*\.jpg$/, async (route) => {
+    await route.abort();
+    refused += 1;
+  });
+  await page.route(/\.js$/, async (route) => {
+    await expect.poll(() => refused).toBeGreaterThan(0);
+    await route.continue();
+  });
+  await page.goto("/example/keyboard/?tab=keyboard");
+  await expect(page.locator("#keyboard")).toContainText(
+    "The screenshot couldn’t be loaded. Reload the page to try again.",
+  );
+  await expect(page.locator("#keyboard img")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Tab order" })).toBeVisible();
+});
+
 test("numbers each stop on the screenshot, as a picture the list repeats in words", async ({ page }) => {
   await page.goto("/example/keyboard/?tab=keyboard");
   const map = page.locator(".tab-map");

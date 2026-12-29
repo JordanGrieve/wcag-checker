@@ -3,7 +3,7 @@
 // picture (lib/crop.ts, markerPlace), so they stay on their elements however wide it is drawn.
 // They are decoration, hidden from assistive technology: the list beside the picture says the
 // same in words, and the image's alt says so.
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { markerPlace, type Rect, type Size } from "@/lib/crop";
 
 export interface ScreenshotMarker {
@@ -27,6 +27,7 @@ export type ScreenshotMapSize = "fit" | "actual";
 export function ScreenshotMap({
   image,
   imageUrl,
+  screenshot,
   alt,
   markers,
   size = "fit",
@@ -34,6 +35,8 @@ export function ScreenshotMap({
 }: {
   image: Size;
   imageUrl: string;
+  /** useImageFailed's, so that the tab can say the picture couldn't be loaded. */
+  screenshot: Pick<ComponentProps<"img">, "ref" | "onError">;
   alt: string;
   markers: readonly ScreenshotMarker[];
   size?: ScreenshotMapSize;
@@ -49,7 +52,7 @@ export function ScreenshotMap({
       }}
     >
       {/* A plain img: the screenshot is a local file or object URL, with no optimiser to go through. */}
-      <img className="screenshot-map-image" src={imageUrl} alt={alt} />
+      <img {...screenshot} className="screenshot-map-image" src={imageUrl} alt={alt} />
       <div aria-hidden="true">
         {children}
         {markers.map((marker) => {
