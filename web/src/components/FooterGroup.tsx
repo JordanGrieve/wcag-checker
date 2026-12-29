@@ -8,13 +8,18 @@
 // Crossing that width (a turned phone, zoom) never hides what has focus: a focused link keeps its
 // group open, and a focused button hands focus to its group's first link as it goes.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { useNarrowCrossed } from "./useNarrowCrossed";
 
 export function FooterGroup({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  // Set once the button is used: from then on the links slide, as an accordion's do (globals.css).
+  // Set once the button is used: from then on the links slide, as an accordion's do (globals.css),
+  // and are inert from the moment they start to go: they are drawn until the slide ends, and in
+  // Safari Tab went into them, which opened the group again. Not across that width.
   const [used, setUsed] = useState(false);
   const links = useRef<HTMLUListElement>(null);
+  useNarrowCrossed(() => setUsed(false));
 
   useEffect(() => {
     const list = links.current;
@@ -37,14 +42,17 @@ export function FooterGroup({ title, children }: { title: string; children: Reac
             setOpen((was) => !was);
           }}
           onBlur={(event) => {
-            // Not focus moving on: the button itself has gone (the window widened).
-            if (event.currentTarget.getClientRects().length === 0) links.current?.querySelector("a")?.focus();
+            if (event.currentTarget.getClientRects().length > 0) return;
+            // Not focus moving on: the button itself has gone (the window widened). Chrome says so
+            // before it says the width was crossed, so the links may still be inert.
+            flushSync(() => setUsed(false));
+            links.current?.querySelector("a")?.focus();
           }}
         >
           {title}
         </button>
       </h2>
-      <ul ref={links} id={`${id}-links`} aria-labelledby={`${id}-title`}>
+      <ul ref={links} id={`${id}-links`} aria-labelledby={`${id}-title`} inert={used && !open}>
         {children}
       </ul>
     </div>

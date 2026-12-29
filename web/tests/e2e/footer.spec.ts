@@ -41,9 +41,20 @@ test("crossing to a phone's width and back never hides what has focus", async ({
   await expect(privacy).toBeFocused();
   await expect(nav.getByRole("button", { name: "About", exact: true })).toHaveAttribute("aria-expanded", "true");
 
-  await nav.getByRole("button", { name: "Use WCAG Checker" }).focus();
+  const button = nav.getByRole("button", { name: "Use WCAG Checker" });
+  const example = nav.getByRole("link", { name: "Example report" });
+  await button.focus();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(nav.getByRole("link", { name: "Example report" })).toBeFocused();
+  await expect(example).toBeFocused();
+
+  // And once the button has hidden its links, which are inert while they are hidden.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(example).toBeFocused();
 });
 
 test.describe("on a phone", () => {

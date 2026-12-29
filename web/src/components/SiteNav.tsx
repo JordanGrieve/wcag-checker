@@ -15,15 +15,13 @@ import { useEffect, useRef, useState } from "react";
 import { EXAMPLE_PATH } from "@/lib/links";
 import { OVERLAYS_PATH } from "@/lib/site";
 import { Button, ButtonLink } from "./ui/Button";
+import { useNarrowCrossed } from "./useNarrowCrossed";
 
 /** True when `path` is the page at `href` or one under it ("/example/" covers "/example/audit/"). */
 export function isCurrent(path: string, href: string): boolean {
   const withSlash = path.endsWith("/") ? path : `${path}/`;
   return withSlash === href || withSlash.startsWith(href);
 }
-
-/** Where the links fold behind the Menu button: the same width as in globals.css. */
-const NARROW = "(width < 48rem)";
 
 export function SiteNav({ scanOn }: { scanOn: boolean }) {
   const path = usePathname() ?? "/";
@@ -44,15 +42,10 @@ export function SiteNav({ scanOn }: { scanOn: boolean }) {
 
   // Crossing the menu's breakpoint closes it and forgets the slide: on a wide window the links show
   // in the header, where they must never be inert.
-  useEffect(() => {
-    const narrow = window.matchMedia(NARROW);
-    const crossed = () => {
-      setOpen(false);
-      setAnimate(false);
-    };
-    narrow.addEventListener("change", crossed);
-    return () => narrow.removeEventListener("change", crossed);
-  }, []);
+  useNarrowCrossed(() => {
+    setOpen(false);
+    setAnimate(false);
+  });
 
   // Open, the menu covers the window: the page behind it is inert (no focus, no clicks, left
   // out for screen readers) and doesn't scroll.
