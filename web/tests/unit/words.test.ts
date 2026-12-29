@@ -7,6 +7,7 @@ import {
   plural,
   pluralWord,
   truncate,
+  unavailableGroupFixReason,
   formatRatio,
   formatScanDate,
   humanLookAt,
@@ -21,10 +22,17 @@ import {
   SCAN_FAILURES,
   SCAN_FAILURE_OPTIONS,
   SCAN_STOPS,
+  TAB_LABELS,
 } from "@/lib/words";
 import { FAILURE_CODES, RATE_LIMITS } from "@/lib/scan-api";
 import { fixtureJson } from "../fixtures";
 import { bannedWordsIn } from "../wording";
+
+it("sends people to the tab that lists each item's own fix, by its name", () => {
+  for (const reason of ["no-single-colour", "failed-verification"] as const) {
+    expect(unavailableGroupFixReason(reason)).toContain(`Each item's own fix is listed under ${TAB_LABELS.failed}.`);
+  }
+});
 
 describe("an earlier scan's wording", () => {
   const said = (text: ReturnType<typeof earlierScanText>) => `${text.before} ${text.link ?? ""}${text.after}`.trim();

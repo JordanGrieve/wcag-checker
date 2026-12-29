@@ -50,6 +50,16 @@ describe("describeElement", () => {
     expect(describeElement(axe.needsHuman[0]!)).toBe("link “Read more”");
   });
 
+  // axe.js joins a frame's selectors with ">>> frame >>>", and a shadow root's with ">>>".
+  it("tells a shadow root from a frame", () => {
+    const html = '<a href="/">Read more</a>';
+    expect(describeElement({ selector: "my-card >>> a", html })).toBe("link “Read more”, inside a shadow root");
+    expect(describeElement({ selector: "iframe >>> frame >>> a", html })).toBe("link “Read more”, inside a frame");
+    expect(describeElement({ selector: "iframe >>> frame >>> my-card >>> a", html })).toBe(
+      "link “Read more”, inside a frame",
+    );
+  });
+
   it("prefers aria-label and alt, decodes entities and honours a role", () => {
     expect(describeElement({ selector: "a", html: '<a href="/" aria-label="Home page"><svg></svg></a>' })).toBe(
       "link “Home page”",

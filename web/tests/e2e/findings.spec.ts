@@ -409,6 +409,21 @@ test.describe("finding detail", () => {
     }
   });
 
+  test("promises a verified fix only when it has one", async ({ page }) => {
+    const failed = entriesFor(fixtureJson("audit")).filter((e) => e.item.kind === "contrast" && e.state === "failed");
+    const fixesOf = (e: (typeof failed)[number]) => (e.item.kind === "contrast" ? e.item.finding.fixes.length : 0);
+    for (const [fixes, words] of [
+      [0, "what’s wrong, the evidence."],
+      [1, "what’s wrong, the evidence and the verified fix."],
+      [2, "what’s wrong, the evidence and the verified fixes."],
+    ] as const) {
+      const entry = failed.find((e) => fixesOf(e) === fixes);
+      expect(entry, `a failure with ${fixes} fixes`).toBeDefined();
+      await page.goto(`/example/audit/#${entry!.anchor}`);
+      await expect(page.locator(".detail-side")).toContainText(`the page, the element, ${words}`);
+    }
+  });
+
   // A rule's id ("focus-not-obscured") is for a developer to look up, not for a name read out.
   test("names pictures, buttons and links by the element, never by a rule's id", async ({ page }) => {
     const entries = entriesFor(fixtureJson("interaction")).filter((e) => e.item.kind === "rule");

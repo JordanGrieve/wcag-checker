@@ -358,9 +358,9 @@ export function unavailableGroupFixReason(
     case "unreachable-by-colour":
       return "At least one of these can't reach this level with any text colour at its opacity: its background or opacity has to change.";
     case "no-single-colour":
-      return "No one colour works on every background here: some backgrounds are lighter than the text and some darker. Each item's own fix is listed under Findings.";
+      return "No one colour works on every background here: some backgrounds are lighter than the text and some darker. Each item's own fix is listed under Failed.";
     case "failed-verification":
-      return "A shared colour was computed, but it didn't reach the level on every item when WCAG Checker measured it again in the page, so it isn't shown. Each item's own fix is listed under Findings.";
+      return "A shared colour was computed, but it didn't reach the level on every item when WCAG Checker measured it again in the page, so it isn't shown. Each item's own fix is listed under Failed.";
   }
 }
 

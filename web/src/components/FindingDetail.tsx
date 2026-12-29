@@ -19,6 +19,7 @@ import {
   humanLookAt,
   humanReviewReason,
   ownersWords,
+  pluralWord,
   probeLabel,
   quoted,
   ruleFoundHeading,
@@ -66,6 +67,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
     notice: report.notice,
   };
   const subject = findingSubject(item);
+  const fixes = item.kind === "contrast" && item.state === "failed" ? item.finding.fixes.length : 0;
   const criteria = item.kind === "contrast-review" ? about.criteria : item.finding.criteria;
 
   return (
@@ -131,7 +133,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
             <h3>Share this finding</h3>
             <p>
               Copies the finding as Markdown: the page, the element, what&rsquo;s wrong, the evidence
-              {item.kind === "contrast" && item.state === "failed" ? " and the verified fix" : ""}.
+              {fixes === 0 ? "" : ` and the verified ${pluralWord(fixes, "fix", "fixes")}`}.
             </p>
             <p className="share-buttons">
               <CopyButton text={githubIssue(item, context)} label="Copy as issue" context={subject} />

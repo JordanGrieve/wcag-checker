@@ -4,6 +4,7 @@
 // report instead. Runs in the scan-flow project (playwright.config.ts), on out-scan/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { entriesFor } from "../../src/lib/findings";
 import type { Report } from "../../src/lib/report";
 import { fixtureBytes, fixtureJson } from "../fixtures";
 import { bannedWordsIn } from "../wording";
@@ -81,6 +82,18 @@ test("with nothing failed and nothing for a person to look at, where the problem
   await expect(page.getByText(/The scan found these/)).toHaveCount(0);
   await nav(page).getByRole("link", { name: "Failed" }).click();
   await expect(page.getByText("Nothing on this page is in the failed list.")).toBeVisible();
+});
+
+test("says why a finding has no crop, in words that fit a hosted scan", async ({ page }) => {
+  const finding = `#${entriesFor(audit)[0]!.anchor}`;
+  for (const [report, words] of [
+    [audit, "No crop: the scanner kept no screenshot of this page."],
+    [{ ...audit, evidence: null }, "No crop: this scan took no screenshot."],
+  ] as const) {
+    await showReport(page, report, false);
+    await page.goto(page.url() + finding);
+    await expect(page.locator(".detail-where .crop-note")).toHaveText(words);
+  }
 });
 
 test("says how many files the page was measured without, when the scanner stopped any", async ({ page }) => {

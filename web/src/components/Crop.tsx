@@ -19,10 +19,10 @@ interface Props {
 export function Crop({ box, evidence, imageUrl, subject }: Props) {
   const { failed, image: screenshot } = useImageFailed(imageUrl);
   if (evidence === null) {
-    return <p className="crop-note">No screenshot: this scan was run without one (probe --screenshot).</p>;
+    return <p className="crop-note">No crop: this scan took no screenshot.</p>;
   }
   if (imageUrl === null) {
-    return <p className="crop-note">No crop: the screenshot ({evidence.file}) wasn&rsquo;t opened with the report.</p>;
+    return <p className="crop-note">No crop: the scanner kept no screenshot of this page.</p>;
   }
   if (box === null) {
     return (
