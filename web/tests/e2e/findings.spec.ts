@@ -282,6 +282,19 @@ test.describe("finding detail", () => {
     await expect(opener(row(page, target))).toHaveAttribute("aria-expanded", "false");
   });
 
+  // Addresses that say more than the report would write itself: a newsletter's tag, a tab the filter implies.
+  for (const query of ["?tab=failed&utm_source=newsletter", "?tab=failed&owner=design"]) {
+    test(`opened at ${query}, goes back without loading the page again`, async ({ page }) => {
+      const target = fixtureJson("audit").failed[1]!;
+      await page.goto(`/example/audit/${query}#${findingAnchor(target)}`);
+      await expect(detailHeading(page)).toBeFocused();
+      await page.evaluate(() => document.documentElement.setAttribute("data-same-page", ""));
+      await page.getByRole("link", { name: "Back to Failed" }).click();
+      await expect(opener(row(page, target))).toBeFocused();
+      await expect(page.locator("html")).toHaveAttribute("data-same-page");
+    });
+  }
+
   test("closed over the Overview, with its row out of sight, gives focus to a heading that shows", async ({ page }) => {
     const report = fixtureJson("audit");
     await page.goto("/example/audit/");
