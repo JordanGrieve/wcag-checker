@@ -4,8 +4,8 @@ import {
   codeBlock,
   codeSpan,
   escapeInline,
+  findingHeading,
   findingMarkdown,
-  findingTitle,
   githubIssue,
   urlText,
   type PageContext,
@@ -34,8 +34,18 @@ describe("escapeInline", () => {
     expect(
       escapeInline("*bold* _em_ `code` [link](https://x.test) ![img](y) <b>&amp; | ~~s~~ @octocat #12 :smile: $x$"),
     ).toBe(
-      "\\*bold\\* \\_em\\_ \\`code\\` \\[link\\]\\(https\\://x.test\\) \\!\\[img\\]\\(y\\) \\<b\\>\\&amp; \\| \\~\\~s\\~\\~ \\@octocat \\#12 \\:smile\\: \\$x\\$",
+      "\\*bold\\* \\_em\\_ \\`code\\` \\[link\\]\\(https\\://x.test\\) \\!\\[img\\]\\(y\\) \\<b\\>\\&amp; \\| \\~\\~s\\~\\~ \\@<!-- -->octocat \\#<!-- -->12 \\:smile\\: \\$x\\$",
     );
+  });
+
+  // Each checked with GitHub's own renderer (POST /markdown) on 29 December 2026: a backslash alone
+  // left the mention, the reference and the email address live.
+  it("leaves no address, mention or reference for GitHub to make live by itself", () => {
+    expect(escapeInline("see www.example.com, (WWW.example.com) or _www.example.com")).toBe(
+      "see www\\.example.com, \\(WWW\\.example.com\\) or \\_www\\.example.com",
+    );
+    expect(escapeInline("write to a@example.com")).toBe("write to a\\@<!-- -->example.com");
+    expect(escapeInline("@ 5 # up")).toBe("\\@ 5 \\# up");
   });
 
   it("escapes backslashes first, so an escape can't be undone", () => {
@@ -84,7 +94,9 @@ describe("githubIssue", () => {
     const item = itemOf(report, (i) => i.kind === "contrast" && i.state === "failed", "a contrast failure");
     const md = githubIssue(item, contextOf(report));
     const finding = report.failed[0]!;
-    expect(md.split("\n")[0]).toBe("# Text contrast 4.47\\:1, below 4.5\\:1\\: “Grey 777”");
+    expect(md.split("\n")[0]).toBe("# Text contrast 4.47\\:1, below 4.5\\:1: `Grey 777`");
+    expect(md).toContain("Found by WCAG Checker on `Audit fixture`.");
+    expect(md).toContain("- **Text:** `Grey 777`");
     expect(md).toContain("- **Page:** `file:///probe/test-pages/pages/audit.html`");
     expect(md).toContain(`- **Element:** \`${finding.selector}\``);
     expect(md).toContain(
@@ -140,10 +152,30 @@ describe("githubIssue", () => {
     const md = githubIssue(hostile, { ...contextOf(report), url: "https://example.com/<script>" });
     expect(md).toContain("``a`b > [x](javascript:alert(1))``");
     expect(md).toContain("````html\n```\n# not a heading\n```\n````");
-    expect(md).toContain("- \\@octocat see \\#1 \\<img src=x onerror=alert\\(1\\)\\>");
+    expect(md).toContain("- \\@<!-- -->octocat see \\#<!-- -->1 \\<img src=x onerror=alert\\(1\\)\\>");
     expect(md).toContain("`https://example.com/<script>`");
     // Every < from the page is either escaped or inside code.
     expect(md).not.toMatch(/(^|[^\\`])<img/m);
+  });
+
+  it("gives the page's own words as code, where nothing in them can be a link or a mention", () => {
+    const report = fixtureJson("audit");
+    const base = itemOf(report, (i) => i.kind === "contrast" && i.state === "failed", "a contrast failure");
+    if (base.kind !== "contrast") throw new Error("expected a contrast finding");
+    const text = "@octocat says www.example.com\n# `now`";
+    const hostile: DetailFinding = { ...base, finding: { ...base.finding, text } };
+    const shown = "`` @octocat says www.example.com # `now` ``";
+    for (const md of [
+      githubIssue(hostile, { ...contextOf(report), title: text }),
+      findingMarkdown(hostile, contextOf(report)),
+    ]) {
+      expect(md.split("\n")[0]).toMatch(/^#+ Text contrast /);
+      expect(md.split("\n")[0]!.endsWith(`: ${shown}`)).toBe(true);
+      expect(md).toContain(`- **Text:** ${shown}`);
+      expect(md.replaceAll(shown, "")).not.toContain("octocat");
+    }
+    expect(githubIssue(hostile, { ...contextOf(report), title: text })).toContain(`Found by WCAG Checker on ${shown}.`);
+    expect(githubIssue(hostile, { ...contextOf(report), title: " " })).toContain("Found by WCAG Checker on the page.");
   });
 });
 
@@ -152,7 +184,7 @@ describe("findingMarkdown", () => {
     const report = fixtureJson("audit");
     const item = itemOf(report, (i) => i.kind === "contrast" && i.state === "failed", "a contrast failure");
     const md = findingMarkdown(item, contextOf(report));
-    expect(md.startsWith(`### ${escapeInline(findingTitle(item))}\n`)).toBe(true);
+    expect(md.startsWith(`### ${findingHeading(item)}\n`)).toBe(true);
     expect(md).toContain("**Fix:**");
     expect(md).toContain("- AA: `color: #767676;` reaches 4.54:1");
   });

@@ -2,8 +2,9 @@
 // tested in tests/unit/markdown.test.ts.
 //
 // Everything that came from the scanned page (its text, selectors, markup, URL, title) is
-// untrusted: it is escaped, or put in a code span or block whose fence is longer than any run
-// of backticks inside it, so it can't add formatting, links, images, @mentions or #references.
+// untrusted: it goes in a code span or block whose fence is longer than any run of backticks
+// inside it, so it can't add formatting, links, images, @mentions or #references. Sentences that
+// may quote some of it (a rule's messages) are escaped.
 import { inkProperty, knownInkProperty } from "./derive";
 import type { DetailFinding } from "./findings";
 import { findingLevel } from "./findings";
@@ -33,12 +34,17 @@ export interface PageContext {
 
 /**
  * Plain text, safe inline in Markdown. Line breaks become spaces (a finding's text is one
- * line), and every character Markdown or GitHub gives a meaning to mid-line is backslash-escaped:
- * emphasis, code, links and images, HTML and entities, tables, strikethrough, @mentions, #123
- * references, :emoji: and $maths$.
+ * line), and every character Markdown gives a meaning to mid-line is backslash-escaped: emphasis,
+ * code, links and images, HTML and entities, tables and strikethrough. GitHub also makes a bare
+ * www. address a link, so its dot is escaped, and looks for @someone, a@b.com and #123 after the
+ * backslashes are gone, so an empty comment, which shows as nothing, splits those.
  */
 export function escapeInline(text: string): string {
-  return text.replace(/[\r\n\t]+/g, " ").replace(/[\\`*_[\](){}<>|~&@#!:$]/g, (c) => `\\${c}`);
+  return text
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\\`*_[\](){}<>|~&@#!:$]/g, (c) => `\\${c}`)
+    .replace(/(www)\./gi, "$1\\.")
+    .replace(/@(?=[a-z0-9])|#(?=\d)/gi, (c) => `${c}<!-- -->`);
 }
 
 /** Text in a code span, shown exactly as it is. */
@@ -65,8 +71,9 @@ export function urlText(url: string): string {
   return /^https?:\/\/[^\s<>`\\]+$/.test(url) ? `<${url}>` : codeSpan(url);
 }
 
-function quoted(text: string): string {
-  return text.trim() === "" ? "(no text)" : `“${escapeInline(text.trim())}”`;
+/** The page's own words, shown exactly as they are. */
+function pageWords(text: string): string {
+  return text.trim() === "" ? "(no text)" : codeSpan(text.trim());
 }
 
 function stateWords(item: DetailFinding): string {
@@ -80,24 +87,33 @@ function stateWords(item: DetailFinding): string {
   }
 }
 
-/** A one-line title, in plain text (GitHub doesn't render Markdown in issue titles). */
-export function findingTitle(item: DetailFinding): string {
+/** What a finding's title says is wrong, before the element it is about. */
+function titleProblem(item: DetailFinding): string {
   switch (item.kind) {
     case "contrast": {
       const f = item.finding;
-      const text = f.text.trim() === "" ? "(no text)" : `“${flat(f.text.trim())}”`;
       return item.state === "exempt"
-        ? `Low contrast in a disabled control (not required): ${text}`
-        : `Text contrast ${formatRatio(f.ratio)}, below ${formatRequired(f.criteria.includes("1.4.3") ? f.requiredAa : f.requiredAaa)}: ${text}`;
+        ? "Low contrast in a disabled control (not required)"
+        : `Text contrast ${formatRatio(f.ratio)}, below ${formatRequired(f.criteria.includes("1.4.3") ? f.requiredAa : f.requiredAaa)}`;
     }
-    case "contrast-review": {
-      const f = item.finding;
-      const text = f.text.trim() === "" ? "(no text)" : `“${flat(f.text.trim())}”`;
-      return `Check text contrast by eye: ${text}`;
-    }
+    case "contrast-review":
+      return "Check text contrast by eye";
     case "rule":
-      return `${item.finding.description}: ${flat(item.finding.selector)}`;
+      return item.finding.description;
   }
+}
+
+/** A one-line title, in plain text: the finding's heading on its page. */
+export function findingTitle(item: DetailFinding): string {
+  if (item.kind === "rule") return `${titleProblem(item)}: ${flat(item.finding.selector)}`;
+  const text = item.finding.text.trim();
+  return `${titleProblem(item)}: ${text === "" ? "(no text)" : `“${flat(text)}”`}`;
+}
+
+/** The same title in Markdown, with the page's own words (its text, or the selector) as code. */
+export function findingHeading(item: DetailFinding): string {
+  const about = item.kind === "rule" ? codeSpan(item.finding.selector) : pageWords(item.finding.text);
+  return `${escapeInline(titleProblem(item))}: ${about}`;
 }
 
 function flat(text: string): string {
@@ -121,7 +137,7 @@ function evidenceLines(item: DetailFinding): string[] {
     case "contrast": {
       const f = item.finding;
       return [
-        `- **Text:** ${quoted(f.text)}`,
+        `- **Text:** ${pageWords(f.text)}`,
         `- **Text colour:** ${codeSpan(colourCode(f.ink))}`,
         `- **Background (worst pixel):** ${codeSpan(f.ground)}`,
         `- **Contrast:** ${formatRatio(f.ratio)}; required ${formatRequired(f.requiredAa)} (AA), ${formatRequired(f.requiredAaa)} (AAA)`,
@@ -133,7 +149,7 @@ function evidenceLines(item: DetailFinding): string[] {
     case "contrast-review": {
       const f = item.finding;
       return [
-        `- **Text:** ${quoted(f.text)}`,
+        `- **Text:** ${pageWords(f.text)}`,
         `- **Text colour:** ${codeSpan(colourCode(f.ink))}`,
         `- **Background (worst pixel):** ${codeSpan(f.worstGround)}`,
         `- **Contrast:** ${formatRatio(f.worstRatio)} at the worst pixel, ${formatRatio(f.bestRatio)} at the best; required ${formatRequired(f.requiredAa)} (AA), ${formatRequired(f.requiredAaa)} (AAA)`,
@@ -230,7 +246,7 @@ function factLines(item: DetailFinding, page: PageContext | null): string[] {
 
 /** The finding as a Markdown section, for a document or a ticket. */
 export function findingMarkdown(item: DetailFinding, page: PageContext): string {
-  return findingSection(item, page, escapeInline(findingTitle(item)));
+  return findingSection(item, page, findingHeading(item));
 }
 
 /**
@@ -242,7 +258,7 @@ export function numberedFindingMarkdown(
   number: number,
   shared: readonly SharedColour[] = [],
 ): string {
-  return findingSection(item, null, `${number}. ${escapeInline(findingTitle(item))}`, shared);
+  return findingSection(item, null, `${number}. ${findingHeading(item)}`, shared);
 }
 
 function findingSection(
@@ -272,9 +288,9 @@ function findingSection(
 /** The finding as a GitHub issue: a title line, then the body. */
 export function githubIssue(item: DetailFinding, page: PageContext): string {
   const lines = [
-    `# ${escapeInline(findingTitle(item))}`,
+    `# ${findingHeading(item)}`,
     "",
-    `Found by WCAG Checker on ${escapeInline(page.title.trim() === "" ? "the page" : page.title.trim())}.`,
+    `Found by WCAG Checker on ${page.title.trim() === "" ? "the page" : pageWords(page.title)}.`,
     "",
     ...factLines(item, page),
     "",

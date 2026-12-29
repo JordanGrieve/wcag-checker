@@ -202,8 +202,8 @@ export function LimitsSection({ report }: { report: Report }) {
   );
 }
 
-/** How many lines of the prompt the section shows: its heading, the counts and the first steps. */
-const PROMPT_LINES = 13;
+/** How many lines of the prompt the section shows: its heading, the counts and the first step. */
+const PROMPT_LINES = 14;
 
 export function AgentSection({ example }: { example: Example }) {
   // The prompt itself, its first lines: the page's address is left out, being the example's own file.

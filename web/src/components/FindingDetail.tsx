@@ -23,7 +23,6 @@ import {
   probeLabel,
   quoted,
   ruleFoundHeading,
-  ruleHelpLinkText,
   ruleUndecided,
   unavailableFixReason,
 } from "@/lib/words";
@@ -31,6 +30,7 @@ import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
+import { RuleHelpLink } from "./RuleHelpLink";
 import { Swatch } from "./Swatch";
 import { ButtonLink } from "./ui/Button";
 import { StateTag } from "./ui/Tag";
@@ -337,9 +337,7 @@ function RuleEvidence({ entry }: { entry: Entry }) {
       </p>
       {/* On its own line, a target of its own rather than a few words in the sentence (2.5.5). */}
       <p>
-        <a href={f.helpUrl} className="target-link">
-          {ruleHelpLinkText(f.probe, f.rule, f.helpUrl)}
-        </a>
+        <RuleHelpLink probe={f.probe} rule={f.rule} helpUrl={f.helpUrl} />
       </p>
     </>
   );

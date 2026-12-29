@@ -4,6 +4,7 @@
 // report instead. Runs in the scan-flow project (playwright.config.ts), on out-scan/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { findingAnchor } from "../../src/lib/finding-key";
 import { entriesFor } from "../../src/lib/findings";
 import type { Report } from "../../src/lib/report";
 import { fixtureBytes, fixtureJson } from "../fixtures";
@@ -52,6 +53,22 @@ async function showReport(page: Page, report: unknown, withScreenshot: boolean) 
   await page.goto(`/r/?id=${id}`);
   await expect(page.locator("#report-heading")).toBeVisible();
 }
+
+test("a rule's page is a link only when it is a web address", async ({ page }) => {
+  const axe = fixtureJson("axe");
+  const broken = {
+    ...axe,
+    axe: { ...axe.axe!, failed: axe.axe!.failed.map((f) => ({ ...f, helpUrl: "file:///etc" })) },
+  };
+  await showReport(page, broken, false);
+  const report = page.locator(".report");
+  await expect(report.getByText(/^axe-core’s page about /).first()).toBeAttached();
+  await expect(report.locator('a[href^="file:"]')).toHaveCount(0);
+  await page.evaluate((anchor) => (window.location.hash = anchor), findingAnchor(broken.axe.failed[0]!));
+  const detail = page.locator("section.detail");
+  await expect(detail.getByText(/^axe-core’s page about /)).toBeVisible();
+  await expect(detail.locator('a[href^="file:"]')).toHaveCount(0);
+});
 
 test("with nothing failed and nothing for a person to look at, where the problems are says so and no more", async ({
   page,

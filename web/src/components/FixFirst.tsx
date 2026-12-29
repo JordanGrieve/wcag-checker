@@ -5,9 +5,10 @@
 // the findings it holds. The full samples, with their colours and ratios written out, open
 // under "Colours and ratios". A group with no single fix says so, and why.
 import { groupClears, groupViews, type GroupView } from "@/lib/derive";
-import { criterionLabel, fixLevelLabel, plural, ruleHelpLinkText } from "@/lib/words";
+import { criterionLabel, fixLevelLabel, plural } from "@/lib/words";
 import { CopyButton } from "./CopyButton";
 import { FixSamples } from "./FixSamples";
+import { RuleHelpLink } from "./RuleHelpLink";
 import { Swatch } from "./Swatch";
 import { LevelTag } from "./ui/Tag";
 import { ButtonLink } from "./ui/Button";
@@ -145,9 +146,7 @@ function RuleGroup({ group }: { group: Extract<GroupView, { kind: "rule" }> }) {
       {/* On its own line, a target of its own rather than a few words in the sentence (2.5.5). */}
       {group.helpUrl !== null && (
         <p>
-          <a href={group.helpUrl} className="target-link">
-            {ruleHelpLinkText(group.probe, group.rule, group.helpUrl)}
-          </a>
+          <RuleHelpLink probe={group.probe} rule={group.rule} helpUrl={group.helpUrl} />
         </p>
       )}
     </>

@@ -54,7 +54,6 @@ import {
   probeName,
   quoted,
   ruleFoundHeading,
-  ruleHelpLinkText,
   ruleUndecided,
   unavailableFixReason,
   TAB_LABELS,
@@ -64,6 +63,7 @@ import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
+import { RuleHelpLink } from "./RuleHelpLink";
 import { Swatch } from "./Swatch";
 import { Button } from "./ui/Button";
 import { Pause } from "./ui/Pause";
@@ -414,9 +414,7 @@ function FindingBrief({ entry, subject }: { entry: Entry; subject: string }) {
           )}
           {item.state === "needs-human" && <p>{ruleUndecided(f.probe)}</p>}
           <p>
-            <a href={f.helpUrl} className="target-link">
-              {ruleHelpLinkText(f.probe, f.rule, f.helpUrl)}
-            </a>
+            <RuleHelpLink probe={f.probe} rule={f.rule} helpUrl={f.helpUrl} />
           </p>
         </>
       );

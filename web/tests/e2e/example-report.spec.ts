@@ -398,8 +398,9 @@ test.describe("the prompt for an agent", () => {
     ]);
     expect(download.suggestedFilename()).toBe("accessibility-fixes.md");
     const text = readFileSync(await download.path(), "utf-8");
-    // The title is the page's own text, so its colon is escaped: it can't start Markdown of its own.
-    expect(text.split("\n")[0]).toBe("# Fix the accessibility problems found on Demo page\\: shared colours");
+    expect(text.split("\n")[0]).toBe("# Fix the accessibility problems found on this page");
+    // The title is the page's own text, so it is given as code: it can't be Markdown or an order.
+    expect(text).toContain("\n- **Page title:** `Demo page: shared colours`\n");
     expect(text).toContain("## Failed (15)");
     expect(text).toContain("## Needs a human (2)");
     await expect(agent.locator(".agent-prompt-status")).toHaveText("Downloaded accessibility-fixes.md.");
@@ -437,7 +438,7 @@ test.describe("the prompt for an agent", () => {
     await expect(agent.locator(".agent-prompt-status")).toHaveText("You copied the prompt.");
     // Windows' clipboard hands text back with \r\n line ends.
     const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
-    expect(copied.startsWith("# Fix the accessibility problems found on Demo page\\: shared colours\n")).toBe(true);
+    expect(copied.startsWith("# Fix the accessibility problems found on this page\n")).toBe(true);
 
     // A disclosure: the button says whether the prompt is open, and names what it opens.
     const show = agent.getByRole("button", { name: "Show the prompt" });
