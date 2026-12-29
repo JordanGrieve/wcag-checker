@@ -122,7 +122,7 @@ export type SubmitResult =
   | { kind: "started"; id: string; check: string | null }
   /** Nothing was started: a finished scan of the same address (`check`, when it is a check's). */
   | { kind: "earlier"; id: string; check: string | null; earlier: EarlierScan }
-  | { kind: "refused"; code: "invalid-url" | "blocked-address"; message: string | null }
+  | { kind: "refused"; code: "invalid-url" | "blocked-address" | "too-long"; message: string | null }
   /** The service refused the number of pages asked for (400 invalid-pages). */
   | { kind: "invalid-pages"; message: string | null }
   | { kind: "rate-limited"; limit: RateLimit; retryAfterSeconds: number | null }
@@ -229,6 +229,8 @@ async function sendScan(
       message: typeof message === "string" && message.trim() !== "" ? message : null,
     };
   }
+  // More than the scanner reads: only the address can make the request that big.
+  if (response.status === 413) return { kind: "refused", code: "too-long", message: null };
   if (response.status === 429) return rateLimited(response, answer);
   if (response.status === 403 && field(answer, "error") === "bot-check-failed") {
     const message = field(answer, "message");

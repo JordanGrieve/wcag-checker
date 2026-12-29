@@ -584,11 +584,17 @@ export const BOT_CHECK_FAILED =
 export const INVALID_PAGES =
   "The scanner didn't accept the number of pages to check. Untick “Also check up to 4 more pages” to scan this page alone.";
 
-/** The scan box's answer to a 400 that came without a message of its own. */
-export function refusedText(code: "invalid-url" | "blocked-address"): string {
-  return code === "blocked-address"
-    ? "That address leads to a private network or to the scanner's own computer, which the scanner never visits."
-    : "That isn't an address WCAG Checker can scan. Enter the address of a web page, starting with https://.";
+/** Why an address was refused, when the scanner's answer had no words for the person who typed it. */
+const REFUSED = {
+  "invalid-url":
+    "That isn't an address WCAG Checker can scan. Enter the address of a web page, starting with https://.",
+  "blocked-address":
+    "That address leads to a private network or to the scanner's own computer, which the scanner never visits.",
+  "too-long": "That address is too long for WCAG Checker to scan.",
+};
+
+export function refusedText(code: keyof typeof REFUSED): string {
+  return REFUSED[code];
 }
 
 /**

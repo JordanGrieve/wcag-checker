@@ -270,6 +270,15 @@ describe("submitScan", () => {
     ).toEqual({ kind: "invalid-pages", message: null });
   });
 
+  it("is refused as too long, the address's fault, when the request is bigger than the scanner reads", async () => {
+    const big = answering(413, { error: "invalid-url", message: "That request is bigger than a scan needs." });
+    expect(await submitScan(API, `https://example.com/${"a".repeat(9000)}`, big.fetchFn)).toEqual({
+      kind: "refused",
+      code: "too-long",
+      message: null,
+    });
+  });
+
   it("is refused as invalid-url with no message when a 400's body can't be read", async () => {
     expect(await submitScan(API, "x", answering(400, "<html>Bad Request</html>").fetchFn)).toEqual({
       kind: "refused",

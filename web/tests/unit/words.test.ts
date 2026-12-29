@@ -163,6 +163,7 @@ describe("the hosted scan's wording", () => {
 
   it("explains a refused address when the service sent no message", () => {
     expect(refusedText("invalid-url")).toMatch(/^That isn't an address WCAG Checker can scan\./);
+    expect(refusedText("too-long")).toBe("That address is too long for WCAG Checker to scan.");
     expect(refusedText("blocked-address")).toMatch(/private network/);
   });
 });
