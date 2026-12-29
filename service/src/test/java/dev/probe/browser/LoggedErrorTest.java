@@ -22,6 +22,7 @@ class LoggedErrorTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             net::ERR_ABORTED at https://example.com/reset?token=probe-secret | net::ERR_ABORTED
+            net::ERR_SSL_CLIENT_AUTH_SIGNATURE_FAILED                        | net::ERR_SSL_CLIENT_AUTH_SIGNATURE_FAILED
             Timeout 30000ms exceeded.                                        | Timeout 30000ms exceeded
             Target crashed                                                   | Target crashed
             Target page, context or browser has been closed                  | Target page, context or browser has been closed
@@ -46,6 +47,14 @@ class LoggedErrorTest {
     @ValueSource(strings = {"probe-secret", "ProbeSecret: probe-secret", "Uncaught \"probe-secret\"",
             "probe-secret net::ERR_ABORTED", "can't open data:text/html,probe-secret"})
     void ofAnErrorThePageThrewSaysOnlyItsKind(String message) {
+        assertThat(LoggedError.inWords(new PlaywrightException(message))).isEqualTo(PLAYWRIGHT);
+    }
+
+    /** A page can word its error like one of the browser's: no browser's code is long enough to say much in. */
+    @ParameterizedTest
+    @ValueSource(strings = {"net::ERR_", "Protocol error (Page.", "Protocol error ("})
+    void ofAnErrorThePageMadeLookLikeTheBrowsersSaysOnlyItsKind(String start) {
+        String message = start + "PROBESECRET".repeat(10) + (start.contains(".") ? ")" : ".x)");
         assertThat(LoggedError.inWords(new PlaywrightException(message))).isEqualTo(PLAYWRIGHT);
     }
 

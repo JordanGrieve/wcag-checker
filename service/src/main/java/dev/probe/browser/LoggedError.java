@@ -34,14 +34,18 @@ public final class LoggedError extends Exception {
      */
     private static final int LONGEST = 300;
     private static final Pattern URL = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://\\S+|(?:data|blob):\\S+");
-    /** How the browser and its driver say what went wrong with them, and the names of JavaScript's own errors. */
-    private static final Pattern BROWSERS_OWN = Pattern.compile("net::ERR_[A-Z0-9_]+"
+    /**
+     * How the browser and its driver say what went wrong with them, and the names of JavaScript's own
+     * errors. A page can word its own error like one of these, so the parts that vary are only as
+     * long as the browser's real ones.
+     */
+    private static final Pattern BROWSERS_OWN = Pattern.compile("net::ERR_[A-Z0-9_]{1,50}(?![A-Z0-9_])"
             + "|Timeout [0-9.]+ms exceeded"
             + "|(?:Target|Page|Browser)(?: page, context or browser)? (?:crashed|closed|has been closed)"
             + "|Playwright connection closed"
             + "|Failed to read message from driver, pipe closed"
             + "|Execution context was destroyed"
-            + "|Protocol error \\([A-Za-z]+\\.[A-Za-z]+\\)"
+            + "|Protocol error \\([A-Za-z]{1,25}\\.[A-Za-z]{1,50}\\)"
             + "|(?:Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error(?=:|$)");
 
     private LoggedError(Throwable error, LoggedError cause) {
