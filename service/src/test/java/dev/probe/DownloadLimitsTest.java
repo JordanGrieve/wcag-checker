@@ -154,6 +154,26 @@ class DownloadLimitsTest {
     }
 
     /**
+     * What everyone's budget refused was never sent, so it doesn't count against the address that
+     * asked: someone whose report's pictures were refused, however often, can still open the report.
+     */
+    @Test
+    void whatWasRefusedForEveryoneIsNotTakenFromTheAddress() throws Exception {
+        UUID id = finishedAudit(new byte[4096], new byte[1024], report(100));
+        for (int i = 0; i < 3; i++) {
+            assertThat(get("/v1/audits/" + id + "/screenshot").statusCode()).isEqualTo(200);
+        }
+
+        for (int i = 0; i < 3; i++) {
+            HttpResponse<byte[]> refused = get("/v1/audits/" + id + "/screenshot", "203.0.113.9");
+            assertThat(refused.statusCode()).isEqualTo(429);
+            assertThat(JSON.readTree(refused.body()).get("limit").asString()).as("refusal %d", i).isEqualTo("busy");
+        }
+
+        assertThat(get("/v1/audits/" + id, "203.0.113.9").statusCode()).as("the report").isEqualTo(200);
+    }
+
+    /**
      * The limits that ship leave room under the tripwire. The API counts clock hours; the tripwire
      * adds up any hour, so one that straddles two of ours can hold two budgets. The rest is for
      * everything the API sends that isn't counted: polls, refusals, headers, its own queries.

@@ -163,17 +163,22 @@ class RateLimiter {
     }
 
     /**
-     * Counts a report or screenshot of this many bytes against the client's hour ({@link ClientAddress#of}),
-     * then everyone's, unless either is used up. Both kinds are added to one total, which only
-     * the reports may take past the screenshots' limit.
+     * Counts a report or screenshot of this many bytes against the client's hour ({@link ClientAddress#of})
+     * and everyone's, or against neither when one of them is used up: a refused one isn't sent.
+     * Both kinds are added to one total, which only the reports may take past the screenshots' limit.
      */
     Optional<Refusal> forDownload(String client, Download what, long bytes) {
         long kib = Math.max(1, (bytes + 1023) / 1024);
-        Optional<Duration> wait = limits.spend(DOWNLOAD_KIB + ":" + client, kib, clientDownloadKibPerHour, HOUR);
+        String clients = DOWNLOAD_KIB + ":" + client;
+        Optional<Duration> wait = limits.spend(clients, kib, clientDownloadKibPerHour, HOUR);
         if (wait.isPresent()) {
             return wait.map(w -> new Refusal(Limit.ADDRESS, w));
         }
         long most = what == Download.SCREENSHOT ? screenshotKibPerHour : downloadKibPerHour;
-        return limits.spend(DOWNLOAD_KIB, kib, most, HOUR).map(w -> new Refusal(Limit.BUSY, w));
+        wait = limits.spend(DOWNLOAD_KIB, kib, most, HOUR);
+        if (wait.isPresent()) {
+            limits.giveBack(clients, kib, HOUR);
+        }
+        return wait.map(w -> new Refusal(Limit.BUSY, w));
     }
 }

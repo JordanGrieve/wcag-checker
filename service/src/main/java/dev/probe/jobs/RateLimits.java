@@ -160,6 +160,22 @@ public class RateLimits {
     }
 
     /**
+     * Takes {@code amount}, just added by {@link #spend}, off {@code counter}'s total again. When
+     * the window ended in between there is nothing to give back: the total began again at nothing,
+     * and never goes under it.
+     */
+    public void giveBack(String counter, long amount, Duration window) {
+        db.sql("""
+                UPDATE rate_limits SET count = greatest(0, count - :amount)
+                WHERE client = :client AND window_start = %s
+                """.formatted(WINDOW_START))
+                .param("client", counter)
+                .param("seconds", Math.max(1, window.toSeconds()))
+                .param("amount", amount)
+                .update();
+    }
+
+    /**
      * Counts one against this calendar month's {@code counter} (a {@link #MONTHLY} key), like
      * {@link #take} does for a fixed window.
      *
