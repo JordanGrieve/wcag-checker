@@ -69,7 +69,7 @@ export function ScanBox({
 
 function LiveScanBox({ api, id, name }: { api: string; id: string; name: string }) {
   const [botSlot, botCheck, botAsks] = useBotCheck();
-  const { start, problem, busy, answers } = useScanSubmit(api, botCheck);
+  const { start, problem, asking, busy, answers } = useScanSubmit(api, botCheck);
   const input = useRef<HTMLInputElement>(null);
   // Unticked at first: one page, as the box always did. Ticked, the check scans the address and
   // up to four more pages of its site, and takes minutes rather than seconds.
@@ -123,6 +123,7 @@ function LiveScanBox({ api, id, name }: { api: string; id: string; name: string 
         id={`${id}-problem`}
         problem={problem}
         answers={answers}
+        asking={asking}
         busy={busy}
         botSlot={botSlot}
         botAsks={botAsks}

@@ -110,6 +110,8 @@ async function botCheckThatAsks(page: Page, then: "callback" | "error-callback" 
           };
           container.append(button);
           options["before-interactive-callback"]();
+          // Reset, it asks the same person again.
+          this.reset = () => ${String(then === "callback")} && options["before-interactive-callback"]();
           return "asks";
         },
         reset() {},
@@ -129,6 +131,17 @@ function scansSent(page: Page): { url: string; pages?: number }[] {
     }
   });
   return sent;
+}
+
+/** Holds back the scan page's own files, as a slow connection does, until `arrive`. `asked` once they are wanted. */
+async function holdScanPage(page: Page): Promise<{ asked: Promise<unknown>; arrive: () => void }> {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/scan\/.*_rsc=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return { asked: page.waitForRequest(/\/scan\/.*_rsc=/), arrive };
 }
 
 function idFrom(page: Page): string {
@@ -514,25 +527,61 @@ test.describe("scan flow", () => {
 
   test("the button is busy until the scan's own page is there, and starts nothing more meanwhile", async ({ page }) => {
     const sent = scansSent(page);
-    let answer = () => {};
-    const held = new Promise<void>((resolve) => (answer = resolve));
-    // The next page's own files, on a slow connection.
-    await page.route(/\/scan\/.*_rsc=/, async (route) => {
-      await held;
-      await route.continue();
-    });
-    const asked = page.waitForRequest(/\/scan\/.*_rsc=/);
+    const next = await holdScanPage(page);
     await scan(page, "https://example.com/slow-to-open");
-    await asked;
+    await next.asked;
     const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
     await expect(button).toHaveAttribute("aria-disabled", "true");
     await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
     await heroBox(page).getByLabel("Address of the page to scan").press("Enter");
     await expect(button).toHaveAttribute("aria-disabled", "true");
 
-    answer();
+    next.arrive();
     await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
     expect(sent).toHaveLength(1);
+  });
+
+  test("once the scan has started, nobody is told to tick Cloudflare's box for it again", async ({ page }) => {
+    await botCheckThatAsks(page);
+    const next = await holdScanPage(page);
+    await scan(page, "https://example.com/ticked-once");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+    await next.asked;
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+
+    next.arrive();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+  });
+
+  test("back on the page as the browser kept it, another scan can be started", async ({ page }) => {
+    const sent = scansSent(page);
+    const next = await holdScanPage(page);
+    // By the header's link: the browser follows it itself, so the router has nothing to go back to.
+    await page.goto("/");
+    await page.getByRole("banner").getByRole("link", { name: "Scan a page" }).click();
+    await expect(page).toHaveURL(/#scan-url$/);
+    const address = heroBox(page).getByLabel("Address of the page to scan");
+    await address.fill("https://example.com/first");
+    await address.press("Enter");
+    await next.asked;
+    const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    // The scan's page was loaded in full, so this one never heard it open; then Back. A browser
+    // under test keeps no pages, so the event it would send is sent for it.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(button).not.toHaveAttribute("aria-disabled");
+    await expect(heroBox(page).getByRole("status")).toBeEmpty();
+    await address.fill("https://example.com/second");
+    await button.click();
+    await expect
+      .poll(() => sent.map((body) => body.url))
+      .toEqual(["https://example.com/first", "https://example.com/second"]);
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    next.arrive();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
   });
 
   test("a bot check that fails with its box up lets the scan go on, to be answered by the scanner", async ({

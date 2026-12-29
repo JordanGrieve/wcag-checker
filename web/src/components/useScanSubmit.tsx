@@ -81,7 +81,18 @@ export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string |
   const [problem, setProblem] = useState<ScanProblem | null>(null);
   const [asking, setAsking] = useState(false);
   // The scan has started and its page is on its way, which on a slow connection takes seconds.
-  const [opening, startOpening] = useTransition();
+  const [onItsWay, startOpening] = useTransition();
+  // A page the router has to load in full never tells it that it opened. The browser may keep this
+  // one as it was and bring it back with Back: nothing is on its way then.
+  const [cameBack, setCameBack] = useState(false);
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setCameBack(true);
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+  const opening = onItsWay && !cameBack;
   // Counts the answers, so the same problem twice is still announced twice (see ScanProblemText).
   const [answers, setAnswers] = useState(0);
   // The scan being sent, dropped when the person leaves the page: they've gone to do something
@@ -112,6 +123,7 @@ export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string |
     if (result === null) return tell({ kind: "empty" });
     botCheck.reset();
     if (result.kind !== "started") return tell(problemFrom(result, shownId));
+    setCameBack(false);
     startOpening(() => {
       // A service that started no check (one from before checks) still scans the first page.
       router.push(result.check === null ? scanHref(result.id) : checkHref(result.check));
@@ -125,7 +137,7 @@ export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string |
     return next;
   }
 
-  return { start, problem, busy: asking || opening, answers };
+  return { start, problem, asking, busy: asking || opening, answers };
 }
 
 /**
@@ -139,6 +151,7 @@ export function ScanProblemAlert({
   id,
   problem,
   answers,
+  asking,
   busy,
   botSlot,
   botAsks,
@@ -146,16 +159,18 @@ export function ScanProblemAlert({
   id: string;
   problem: ScanProblem | null;
   answers: number;
-  /** A scan is being sent: said once, as the button's own change isn't. */
+  /** A scan is being asked for, so a box Cloudflare shows has to be ticked for it. */
+  asking: boolean;
+  /** That, or its page is on its way: said once, as the button's own change isn't. */
   busy: boolean;
   botSlot: BotCheckSlot;
-  /** Cloudflare is showing its checkbox, which has to be ticked. */
+  /** Cloudflare is showing its checkbox: for this scan, or already for the next. */
   botAsks: boolean;
 }) {
   return (
     <>
       <p role="status" className="visually-hidden">
-        {botAsks && busy ? SCAN_NEEDS_TICK : busy ? SCAN_STARTING : ""}
+        {botAsks && asking ? SCAN_NEEDS_TICK : busy ? SCAN_STARTING : ""}
       </p>
       <div ref={botSlot} className="bot-check" />
       <div role="alert" id={id} className={alertClass(problem)}>

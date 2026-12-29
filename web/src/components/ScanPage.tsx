@@ -472,7 +472,7 @@ function Failed({ audit, api }: { audit: Audit; api: string }) {
  */
 function ScanAgain({ api, audit, children }: { api: string; audit: Audit; children?: React.ReactNode }) {
   const [botSlot, botCheck, botAsks] = useBotCheck();
-  const { start, problem, busy, answers } = useScanSubmit(api, botCheck, audit.id);
+  const { start, problem, asking, busy, answers } = useScanSubmit(api, botCheck, audit.id);
   return (
     <div className="scan-again">
       <p className="scan-actions">
@@ -490,6 +490,7 @@ function ScanAgain({ api, audit, children }: { api: string; audit: Audit; childr
         id="scan-again-problem"
         problem={problem}
         answers={answers}
+        asking={asking}
         busy={busy}
         botSlot={botSlot}
         botAsks={botAsks}
