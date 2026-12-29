@@ -126,7 +126,8 @@ test("the font named first is one the site has: no Inter, which nothing loads", 
   await page.goto("/");
   const family = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
   expect(family).not.toMatch(/Inter/);
-  expect(family).toMatch(/^"Segoe UI"/);
+  // Firefox and Safari give the name back without its quotes.
+  expect(family.replaceAll('"', "")).toMatch(/^Segoe UI,/);
 });
 
 test.describe("forced colours (Windows high contrast)", () => {

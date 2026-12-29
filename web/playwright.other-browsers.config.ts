@@ -6,13 +6,25 @@ import base from "./playwright.config";
 // own, so that `npx playwright test` stays Chromium only, and CI runs this beside it, not after it
 // (.github/workflows/other-browsers.yml).
 //
-// These are the same specs, less the tests named below. A test renamed drops off its list and runs
-// here, where it fails if it still can't.
-const SITE = /(example-report|faq|findings|footer|fragment-links|landing|menu|overview|report-layout|seo)\.spec\.ts$/;
-const SCAN = /(scan-flow|check-flow|report-variants|fragment-links-scan)\.spec\.ts$/;
+// These are the same specs, less the files and the tests named below. A new spec runs here unless
+// it is added to the list, and a test renamed drops off its own: each then fails here if it can't.
+const LEFT_OUT = [
+  // Only Chromium reports layout shifts.
+  "**/layout-shift.spec.ts",
+  "**/layout-shift-scan.spec.ts",
+  // Five minutes a browser. Of what they hold every page to, zoom and touch-targets do run here.
+  "**/every-page.spec.ts",
+  "**/every-page-scan.spec.ts",
+  // What the site is built with and its server sends, whichever browser asks.
+  "**/brand.spec.ts",
+  "**/no-github.spec.ts",
+  "**/prefetch.spec.ts",
+];
 
 /** They need what only Chromium's Playwright has. */
 const CHROMIUM_TOOLS = [
+  // Setting the browser's own text size.
+  /text at 2\d0% on a/,
   // Reading the clipboard.
   /copies the CSS fix line/,
   /copies in a browser with no Clipboard API/,
@@ -20,9 +32,11 @@ const CHROMIUM_TOOLS = [
   /copies the same prompt/,
   /copies the finding as an issue and as Markdown/,
   /Copy link shows Copied on the button/,
+  /Copy link keeps the focus ring's white gap once copied/,
   /says Copied again for every copy/,
-  // Pixels decoded in the page's own worker canvas, and forced colours.
-  /in forced colours/,
+  // Pixels decoded in the page's own worker canvas, and forced colours: WebKit has none, and
+  // Firefox stands in a theme of its own, whose highlight is under 3:1 against its text.
+  /forced colours/,
   /the tick is there only while the box is ticked/,
   /the ring of a scan starting keeps its gap/,
 ];
@@ -43,6 +57,7 @@ const CHROMIUM_WAYS = [
  * unless its settings are changed, so these say nothing about it.
  */
 const NOT_SAFARIS_FOCUS = [
+  /the skip link lands on/,
   /every control of the report can be reached/,
   /are links to each list, the one showing marked, each a tab stop/,
   /Clear the filters stays in its row, switched off/,
@@ -76,8 +91,21 @@ export default defineConfig({
   ].flatMap(({ name, device, skipped }) => {
     const grepInvert = [...CHROMIUM_TOOLS, ...CHROMIUM_WAYS, ...skipped];
     return [
-      { ...site, name, testMatch: SITE, grepInvert, use: { ...site!.use, ...device } },
-      { ...scan, name: `${name}-scan`, testMatch: SCAN, grepInvert, use: { ...scan!.use, ...device } },
+      {
+        ...site,
+        name,
+        // The other build's specs are left out of this project as they are of Chromium's.
+        testIgnore: [site!.testIgnore as RegExp, ...LEFT_OUT],
+        grepInvert,
+        use: { ...site!.use, ...device },
+      },
+      {
+        ...scan,
+        name: `${name}-scan`,
+        testIgnore: LEFT_OUT,
+        grepInvert,
+        use: { ...scan!.use, ...device },
+      },
     ];
   }),
 });

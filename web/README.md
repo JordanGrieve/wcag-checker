@@ -470,7 +470,7 @@ from `/r/`, and a failed scan).
 
 `.github/workflows/other-browsers.yml` runs beside it when `web/` changes: the browser tests of what
 a visitor does, in Firefox and in WebKit, the engine Safari runs on
-(`playwright.other-browsers.config.ts` lists the tests left out, and why).
+(`playwright.other-browsers.config.ts` lists the specs and tests left out, and why).
 
 Browser tests that install or use Playwright's Chromium locally: set `PLAYWRIGHT_BROWSERS_PATH`
 to a folder of your own first, so the Node Playwright doesn't replace the Chromium the Java

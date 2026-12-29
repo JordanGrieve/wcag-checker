@@ -75,8 +75,8 @@ every page at 400% and 200% zoom, with very large text on a small phone, with te
 from end to end with the keyboard. A PR that changes `web/`, into either branch, gets
 `.github/workflows/other-browsers.yml` as well: what a visitor does, in Firefox and in WebKit, the
 engine Safari runs on. Neither is required, and wait for both. No workflow deploys anything. Any of
-them can be run by hand on any branch from the repository's Actions tab ("Run workflow"). The repository is public, so Actions minutes
-cost nothing; the split is for waiting time.
+them can be run by hand on any branch from the repository's Actions tab ("Run workflow"). The
+repository is public, so Actions minutes cost nothing; the split is for waiting time.
 
 ## 2. Workflow for every change
 
@@ -348,7 +348,7 @@ broken on purpose once to see it fire. Never `if (!x) return` in a test: assert 
 | Probe self-tests | `probes/selftest/<name>.html`, loaded by `ContrastSelfTestTest`, `AxeProbeTest` or `audit/<Name>AuditTest` | as above |
 | Website logic (Vitest, Node) | `web/tests/unit/<name>.test.ts` | `npx vitest run tests/unit/<name>.test.ts` |
 | Every page held to the same rules: zoom, large text, text spacing, line length (`web/tests/fit.ts`); keyboard, HTML, contrast (`web/tests/sound.ts`) | `web/tests/pages.ts`, which lists them: a new page or view goes in it | `npm run test:every-page` |
-| Website in Firefox and WebKit: the same specs, less what only Chromium's Playwright can test | `web/playwright.other-browsers.config.ts`, which lists what is left out and why | `npm run test:other-browsers` |
+| Website in Firefox and WebKit: the same specs, less what they can't run or needn't | `web/playwright.other-browsers.config.ts`, which lists what is left out and why: a new spec runs there unless it's added | `npm run test:other-browsers` |
 | Website in a browser (Playwright, on the built site) | `web/tests/e2e/<name>.spec.ts` | `CI=1 npx playwright test tests/e2e/<name>.spec.ts` |
 | Cost stop | `deploy/gcp/cost-stop/test_main.py` | `python -B -m unittest -v test_main.py` |
 | The production image, proxy and sandbox | `deploy/local/prove.sh` (Docker, by hand) | `deploy/local/prove.sh --break-proxy` must fail |
