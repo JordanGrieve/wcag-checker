@@ -10,7 +10,7 @@
 // (useBotCheck.tsx), whose widget sits under the box and shows only when it needs a box ticked. It
 // loads once the box is typed in or ticked, not on every visit.
 import { SiteLink } from "./ui/SiteLink";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { EXAMPLE_PATH } from "@/lib/links";
 import { MAX_CHECK_PAGES } from "@/lib/scan-api";
 import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
@@ -73,12 +73,15 @@ function LiveScanBox({ api, id, name }: { api: string; id: string; name: string 
   const input = useRef<HTMLInputElement>(null);
   // Unticked at first: one page, as the box always did. Ticked, the check scans the address and
   // up to four more pages of its site, and takes minutes rather than seconds.
-  const [severalPages, setSeveralPages] = useState(false);
+  const severalPages = useRef<HTMLInputElement>(null);
   const addressProblem = isAddressProblem(problem);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const next = await start(input.current?.value ?? "", severalPages ? MAX_CHECK_PAGES : 1);
+    const next = await start(() => ({
+      typed: input.current?.value ?? "",
+      pages: severalPages.current?.checked ? MAX_CHECK_PAGES : 1,
+    }));
     // The address needs changing: put the person back in the box (it reads out the message).
     if (isAddressProblem(next) && document.activeElement !== input.current) {
       input.current?.focus();
@@ -113,13 +116,7 @@ function LiveScanBox({ api, id, name }: { api: string; id: string; name: string 
         </Button>
       </div>
       <p className="scan-pages">
-        <input
-          id={`${id}-pages`}
-          name="pages"
-          type="checkbox"
-          checked={severalPages}
-          onChange={(event) => setSeveralPages(event.target.checked)}
-        />
+        <input ref={severalPages} id={`${id}-pages`} name="pages" type="checkbox" />
         <label htmlFor={`${id}-pages`}>{CHECK_PAGES_LABEL}</label>
       </p>
       <ScanProblemAlert

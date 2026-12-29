@@ -120,6 +120,17 @@ async function botCheckThatAsks(page: Page, then: "callback" | "error-callback" 
   return asked;
 }
 
+/** The body of every scan sent to the scanner, as it is sent. */
+function scansSent(page: Page): { url: string; pages?: number }[] {
+  const sent: { url: string; pages?: number }[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url() === `${API}/v1/audits`) {
+      sent.push(request.postDataJSON() as { url: string; pages?: number });
+    }
+  });
+  return sent;
+}
+
 function idFrom(page: Page): string {
   const id = new URL(page.url()).searchParams.get("id");
   expect(id, `the page's address, ${page.url()}, should carry an id`).not.toBeNull();
@@ -468,6 +479,62 @@ test.describe("scan flow", () => {
     await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
   });
 
+  test("what the form says once Cloudflare's box is ticked is what is scanned", async ({ page }) => {
+    const sent = scansSent(page);
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/before-the-tick");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await heroBox(page).getByLabel("Address of the page to scan").fill("https://shop.test/after-it");
+    await heroBox(page).getByLabel("Also check up to 4 more pages from this site").check();
+
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/check/\\?id=${UUID}$`));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ url: "https://shop.test/after-it", pages: 5 });
+  });
+
+  test("an address emptied while Cloudflare's box waits is asked for, and the tick isn't wasted", async ({ page }) => {
+    const sent = scansSent(page);
+    await botCheckThatAsks(page);
+    await scan(page, "https://example.com/emptied");
+    const address = heroBox(page).getByLabel("Address of the page to scan");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_NEEDS_TICK);
+    await address.fill("");
+    await heroBox(page).getByRole("button", { name: "I am a person" }).click();
+    await expect(page.locator("#scan-problem")).toHaveText("Enter the address of the page to scan.");
+    await expect(address).toBeFocused();
+    expect(sent).toEqual([]);
+
+    await address.fill("https://example.com/filled-again");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(sent.map((body) => body.url)).toEqual(["https://example.com/filled-again"]);
+  });
+
+  test("the button is busy until the scan's own page is there, and starts nothing more meanwhile", async ({ page }) => {
+    const sent = scansSent(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    // The next page's own files, on a slow connection.
+    await page.route(/\/scan\/.*_rsc=/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = page.waitForRequest(/\/scan\/.*_rsc=/);
+    await scan(page, "https://example.com/slow-to-open");
+    await asked;
+    const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
+    await heroBox(page).getByLabel("Address of the page to scan").press("Enter");
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+
+    answer();
+    await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(sent).toHaveLength(1);
+  });
+
   test("a bot check that fails with its box up lets the scan go on, to be answered by the scanner", async ({
     page,
   }) => {
@@ -484,13 +551,24 @@ test.describe("scan flow", () => {
 
   test("a bot check that couldn't load is asked for again with the next scan", async ({ page }) => {
     let blocked = true;
-    await page.route(BOT_CHECK_SCRIPT, (route) => (blocked ? route.abort("connectionfailed") : route.continue()));
+    let asked = 0;
+    await page.route(BOT_CHECK_SCRIPT, (route) => {
+      asked += 1;
+      return blocked ? route.abort("connectionfailed") : route.continue();
+    });
     await scan(page, "https://example.com/blocked-then-back");
     await expect(page.locator("#scan-problem")).toContainText("couldn't confirm that a person started this scan");
+    const before = asked;
 
+    // Typing doesn't ask: a browser that blocks Cloudflare would ask again at every letter.
     blocked = false;
+    await heroBox(page).getByLabel("Address of the page to scan").pressSequentially("/typed");
+    await page.waitForLoadState("networkidle");
+    expect(asked).toBe(before);
+
     await heroBox(page).getByRole("button", { name: "Scan" }).click();
     await expect(page).toHaveURL(new RegExp(`/scan/\\?id=${UUID}$`));
+    expect(asked).toBe(before + 1);
   });
 
   test("somebody who leaves while their scan is being sent isn't pulled back to it", async ({ page }) => {
@@ -654,7 +732,7 @@ test.describe("scan flow", () => {
     const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
     const before = await button.boundingBox();
     await scan(page, "https://example.com/slow-to-start");
-    await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+    await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
     expect(await button.boundingBox()).toEqual(before);
     answer();
     await expect(page).toHaveURL(/\/scan\//);
@@ -676,8 +754,9 @@ test.describe("scan flow", () => {
       });
       await page.goto("/");
       const button = heroBox(page).getByRole("button", { name: "Scan", exact: true });
-      await scan(page, "https://example.com/slow-to-start");
-      await expect(heroBox(page).getByRole("status")).toHaveText("Starting the scan.");
+      // An address of its own: the mock would answer another test's with that test's scan.
+      await scan(page, `https://example.com/slow-to-start-at-${width}`);
+      await expect(heroBox(page).getByRole("status")).toHaveText(SCAN_STARTING);
       // Still named "Scan" for a screen reader, with nothing of the word left to see.
       await expect(button).toHaveAccessibleName("Scan");
       const drawn = await button.evaluate((el) => {

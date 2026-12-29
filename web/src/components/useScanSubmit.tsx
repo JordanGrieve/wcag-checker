@@ -5,7 +5,7 @@
 // by the landing page's scan box and by "Scan again" after a scan fails. A refusal stays on the
 // page, as a problem the caller shows next to its control.
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { checkHref, permalinkHref, scanHref } from "@/lib/links";
 import { addressToScan, submitScan, type EarlierScan, type SubmitResult } from "@/lib/scan-api";
 import {
@@ -34,6 +34,13 @@ export type ScanProblem =
   | { kind: "unreachable" }
   | { kind: "unavailable" }
   | { kind: "unexpected"; status: number };
+
+/** What a scan is asked to do: the address as typed, and how many pages of its site to check. */
+export interface AskedFor {
+  typed: string;
+  /** Above 1 asks for a check of that many pages, which has its own page (/check/). */
+  pages: number;
+}
 
 /** What to say about an answer that started no scan (`shownId` as useScanSubmit's). */
 function problemFrom(result: Exclude<SubmitResult, { kind: "started" }>, shownId: string | null): ScanProblem {
@@ -72,7 +79,9 @@ export function isAddressProblem(problem: ScanProblem | null): boolean {
 export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string | null = null) {
   const router = useRouter();
   const [problem, setProblem] = useState<ScanProblem | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  // The scan has started and its page is on its way, which on a slow connection takes seconds.
+  const [opening, startOpening] = useTransition();
   // Counts the answers, so the same problem twice is still announced twice (see ScanProblemText).
   const [answers, setAnswers] = useState(0);
   // The scan being sent, dropped when the person leaves the page: they've gone to do something
@@ -80,38 +89,43 @@ export function useScanSubmit(api: string, botCheck: BotCheck, shownId: string |
   const sending = useRef<AbortController | null>(null);
   useEffect(() => () => sending.current?.abort(), []);
 
-  /** `pages` above 1 asks for a check of that many pages of the site, which has its own page (/check/). */
-  async function start(typed: string, pages = 1): Promise<ScanProblem | null> {
-    if (sending.current !== null) return null;
+  /**
+   * `read` says what is asked for. It is read again once the bot check has answered, which can
+   * take as long as somebody takes to tick its box: what the form says then is what is scanned.
+   */
+  async function start(read: () => AskedFor): Promise<ScanProblem | null> {
+    if (sending.current !== null || opening) return null;
+    if (addressToScan(read().typed) === null) return tell({ kind: "empty" });
+    const request = new AbortController();
+    sending.current = request;
+    setAsking(true);
+    setProblem(null);
+    const token = await botCheck.token();
+    if (request.signal.aborted) return null;
+    const { typed, pages } = read();
     const url = addressToScan(typed);
-    let next: ScanProblem | null = null;
-    if (url === null) {
-      next = { kind: "empty" };
-    } else {
-      const request = new AbortController();
-      sending.current = request;
-      setBusy(true);
-      setProblem(null);
-      const token = await botCheck.token();
-      if (request.signal.aborted) return null;
-      const result = await submitScan(api, url, fetch, token, pages, request.signal);
-      if (request.signal.aborted) return null;
-      botCheck.reset();
-      sending.current = null;
-      setBusy(false);
-      if (result.kind === "started") {
-        // A service that started no check (one from before checks) still scans the first page.
-        router.push(result.check === null ? scanHref(result.id) : checkHref(result.check));
-        return null;
-      }
-      next = problemFrom(result, shownId);
-    }
+    const result = url === null ? null : await submitScan(api, url, fetch, token, pages, request.signal);
+    if (request.signal.aborted) return null;
+    sending.current = null;
+    setAsking(false);
+    // Emptied meanwhile. Nothing was sent, so the token is still good for the next scan.
+    if (result === null) return tell({ kind: "empty" });
+    botCheck.reset();
+    if (result.kind !== "started") return tell(problemFrom(result, shownId));
+    startOpening(() => {
+      // A service that started no check (one from before checks) still scans the first page.
+      router.push(result.check === null ? scanHref(result.id) : checkHref(result.check));
+    });
+    return null;
+  }
+
+  function tell(next: ScanProblem): ScanProblem {
     setProblem(next);
     setAnswers((n) => n + 1);
     return next;
   }
 
-  return { start, problem, busy, answers };
+  return { start, problem, busy: asking || opening, answers };
 }
 
 /**

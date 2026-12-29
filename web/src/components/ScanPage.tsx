@@ -481,7 +481,7 @@ function ScanAgain({ api, audit, children }: { api: string; audit: Audit; childr
           variant="primary"
           aria-disabled={busy ? true : undefined}
           aria-describedby={problem === null ? undefined : "scan-again-problem"}
-          onClick={() => void start(audit.url)}
+          onClick={() => void start(() => ({ typed: audit.url, pages: 1 }))}
         >
           {busy ? "Starting the scan…" : "Scan again"}
         </Button>
