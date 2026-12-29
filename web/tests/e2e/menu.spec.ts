@@ -135,6 +135,35 @@ test.describe("site menu animation", () => {
     await expect(panel(page)).toBeHidden();
   });
 
+  test("keeps focus in sight when Tab is pressed as it shuts", async ({ page }) => {
+    // Its links are drawn until the slide out ends: one that took focus would then take it away.
+    await page.goto("/example/");
+    await menu(page).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => panel(page).evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator(":focus")).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+
+    // Shut on a narrow window, its links still work once the window is wide.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const link = site(page).getByRole("link", { name: "Example report" });
+    await link.focus();
+    await expect(link).toBeFocused();
+  });
+
+  test("leaves focus on the button when the link chosen is the page you are on", async ({ page }) => {
+    await page.goto("/example/");
+    await menu(page).click();
+    const link = site(page).getByRole("link", { name: "Example report" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toBeHidden();
+    await expect(menu(page)).toBeFocused();
+  });
+
   test("never scrolls sideways while its links slide in, so a phone shows no scroll indicator", async ({ page }) => {
     await page.goto("/");
     await menu(page).click();

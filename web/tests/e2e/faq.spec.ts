@@ -122,6 +122,24 @@ for (const [what, path, width, name, list] of [
   });
 }
 
+// Its Copy buttons are drawn until the slide ends, so one that took focus would then take it away.
+test("a finding keeps focus in sight when Tab is pressed as it shuts", async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: "no-preference" });
+  await page.goto("/example/?tab=failed");
+  const buttons = page.locator(".accordion-button");
+  // Only the first is open once React has started; before that they all are.
+  await expect(buttons.nth(1)).toHaveAttribute("aria-expanded", "false");
+  const button = buttons.first();
+  const body = await answerOf(page, button);
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(body).toBeHidden();
+  await expect(page.locator(":focus")).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await page.close();
+});
+
 test("opens an answer at once with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

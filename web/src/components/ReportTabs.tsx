@@ -43,9 +43,10 @@ const isShown = (element: Element | null): element is HTMLElement =>
 
 export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
   const [open, setOpen] = useState(false);
-  // Set once a button is used: from then on the list rolls open and shut (globals.css). Not across
-  // a breakpoint, where a list still rolling up would hold focus it is about to hide.
-  const [moving, setMoving] = useState(false);
+  // The list a button opened, once one is used: from then on it rolls open and shut (globals.css),
+  // and is inert from the moment it starts to shut, as it is drawn until the end and Safari would
+  // let Tab into it. Not across a breakpoint, where the same links may show in the bar.
+  const [moving, setMoving] = useState<"panel" | "checks" | null>(null);
   const bar = useRef<HTMLElement>(null);
   const sections = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -83,7 +84,7 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
     };
     const crossed = () => {
       flushSync(() => {
-        setMoving(false);
+        setMoving(null);
         setOpen(false);
       });
       if (focused === null || isShown(focused)) return;
@@ -165,8 +166,8 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
     onSelect(tab);
   }
 
-  const toggle = () => {
-    setMoving(true);
+  const toggle = (list: "panel" | "checks") => {
+    setMoving(list);
     setOpen((was) => !was);
   };
 
@@ -194,7 +195,7 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
       aria-label="In this report"
       data-testid="report-tabs"
       data-open={open ? "" : undefined}
-      data-moving={moving ? "" : undefined}
+      data-moving={moving === null ? undefined : ""}
     >
       <button
         ref={sections}
@@ -202,7 +203,7 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
         className="report-tab report-tabs-sections"
         aria-expanded={open}
         aria-controls="report-tabs-panel"
-        onClick={toggle}
+        onClick={() => toggle("panel")}
       >
         <span className="visually-hidden">{SECTIONS_NAV.showing} </span>
         <span className="report-tab-label" data-text={TAB_LABELS[current]}>
@@ -214,7 +215,7 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
           <Triangle />
         </span>
       </button>
-      <div ref={panel} className="report-tabs-panel" id="report-tabs-panel">
+      <div ref={panel} className="report-tabs-panel" id="report-tabs-panel" inert={moving === "panel" && !open}>
         <ul className="report-tabs-list">{RESULT_TABS.map(link)}</ul>
         <button
           ref={more}
@@ -223,7 +224,7 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
           aria-expanded={open}
           aria-controls="report-tabs-checks"
           data-current={isCheck(current) ? "" : undefined}
-          onClick={toggle}
+          onClick={() => toggle("checks")}
         >
           {/* Holds its heavy width, as a link's label does, for when it is marked. */}
           <span className="report-tab-label" data-text={SECTIONS_NAV.more}>
@@ -236,7 +237,12 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
           )}{" "}
           <Triangle />
         </button>
-        <ul ref={checks} className="report-tabs-list report-tabs-checks" id="report-tabs-checks">
+        <ul
+          ref={checks}
+          className="report-tabs-list report-tabs-checks"
+          id="report-tabs-checks"
+          inert={moving === "checks" && !open}
+        >
           {CHECK_TABS.map(link)}
         </ul>
       </div>
