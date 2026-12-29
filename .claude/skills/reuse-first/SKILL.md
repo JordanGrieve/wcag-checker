@@ -108,6 +108,7 @@ returns as the probe's one argument, `shared`. A probe takes what it needs:
 |---|---|
 | A selector matching exactly one element (nearest unique id, then a child path; through shadow roots as `host >>> path`) | `selectorFor(element)` |
 | An element's outerHTML, cut to 300 characters | `htmlOf(element)` |
+| Page text cut short, never through the middle of an emoji: with an ellipsis, or without | `cut(text, length)`, `startOf(text, length)` |
 | Drawn, and not hidden from assistive technology (`aria-hidden`, `hidden`, `inert`, `visibility`) | `isShown(element)` |
 
 A helper a second probe needs moves into `probes/shared.js`, with a case on its self-test

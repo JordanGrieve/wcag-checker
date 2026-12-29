@@ -142,8 +142,10 @@ public class ContrastAudit {
     /** Longest title kept, as the probes keep text (probes/shared.js): a page can set one of any length. */
     private static final int TITLE_LENGTH = 300;
 
+    /** Counted in code points, not in Java's chars: an emoji is two of those, and half of one is no character. */
     private static String cut(String title) {
-        return title.length() > TITLE_LENGTH ? title.substring(0, TITLE_LENGTH) + "…" : title;
+        return title.codePointCount(0, title.length()) > TITLE_LENGTH
+                ? title.substring(0, title.offsetByCodePoints(0, TITLE_LENGTH)) + "…" : title;
     }
 
     /**

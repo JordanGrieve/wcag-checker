@@ -9,7 +9,8 @@
  *   selectorFor(element)  A selector that matches exactly this element: the nearest unique id,
  *                         then a child path. Inside a shadow root, as axe writes it: the host's
  *                         selector, " >>> ", then the path inside the shadow root.
- *   cut(text)             The text's first 300 characters, with an ellipsis when that isn't all.
+ *   startOf(text, length) The text's first characters, no more than that many: never half an emoji.
+ *   cut(text, length)     The same, with an ellipsis when that isn't all: 300 unless it's told.
  *   htmlOf(element)       The element's outerHTML, cut.
  *   isShown(element)      Drawn on the page, and not hidden from assistive technology.
  *
@@ -72,8 +73,16 @@
     return parts.join(' > ');
   }
 
-  function cut(text) {
-    return text.length > SAMPLE_LENGTH ? text.slice(0, SAMPLE_LENGTH) + '…' : text;
+  /**
+   * An emoji is two characters to JavaScript (a surrogate pair). A cut between them leaves the
+   * first alone, which is no character at all: written out, it becomes a "?".
+   */
+  function startOf(text, length) {
+    return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
+  }
+
+  function cut(text, length = SAMPLE_LENGTH) {
+    return text.length > length ? startOf(text, length) + '…' : text;
   }
 
   function htmlOf(element) {
@@ -88,5 +97,5 @@
     return style.visibility !== 'hidden' && element.getClientRects().length > 0;
   }
 
-  return { selectorFor, cut, htmlOf, isShown };
+  return { selectorFor, startOf, cut, htmlOf, isShown };
 };

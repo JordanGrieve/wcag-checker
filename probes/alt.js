@@ -9,19 +9,18 @@
  *            size on screen, its link's or button's text (without the picture), its figure's
  *            caption, and the text right beside it. Java (audit.AltAudit) decides what to raise.
  *
- * selectorFor, htmlOf and isShown are probes/shared.js's, passed in as `shared`.
+ * selectorFor, startOf, htmlOf and isShown are probes/shared.js's, passed in as `shared`.
  */
 (shared) => {
   'use strict';
 
-  const { selectorFor, htmlOf, isShown } = shared;
+  const { selectorFor, startOf, htmlOf, isShown } = shared;
   const TEXT_SAMPLE_LENGTH = 300;
   /** The most pictures one read describes. */
   const MAX_IMAGES = 300;
 
   function flat(text) {
-    const one = (text || '').replace(/\s+/g, ' ').trim();
-    return one.length > TEXT_SAMPLE_LENGTH ? one.slice(0, TEXT_SAMPLE_LENGTH) : one;
+    return startOf((text || '').replace(/\s+/g, ' ').trim(), TEXT_SAMPLE_LENGTH);
   }
 
   /** The first text met beside the picture, after it and then before it, within its parent. */

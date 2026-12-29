@@ -24,12 +24,12 @@
  * very translucent ink loses some colour precision. Out-of-gamut colours (wide oklch) are
  * mapped into sRGB by the browser.
  *
- * selectorFor is probes/shared.js's, passed in as `shared`.
+ * selectorFor and startOf are probes/shared.js's, passed in as `shared`.
  */
 (shared) => {
   'use strict';
 
-  const { selectorFor } = shared;
+  const { selectorFor, startOf } = shared;
   /** Text inside these is never rendered as page text. */
   const EXCLUDED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
   const TEXT_SAMPLE_LENGTH = 80;
@@ -152,7 +152,7 @@
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim();
-    return text.length > TEXT_SAMPLE_LENGTH ? text.slice(0, TEXT_SAMPLE_LENGTH - 1) + '…' : text;
+    return text.length > TEXT_SAMPLE_LENGTH ? startOf(text, TEXT_SAMPLE_LENGTH - 1) + '…' : text;
   }
 
   /** Groups visible-looking text nodes by the element that directly contains them. */

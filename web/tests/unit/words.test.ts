@@ -298,6 +298,8 @@ describe("truncate", () => {
     expect(truncate("Grey 777 on white, revealed at the very bottom.", 30)).toBe("Grey 777 on white, revealed…");
     expect(truncate("  short   text ", 30)).toBe("short text");
     expect(truncate("abcdefghijklmnopqrstuvwxyz", 10)).toBe("abcdefghij…");
+    expect(truncate("😀😀😀😀😀", 3), "never half an emoji").toBe("😀😀😀…");
+    expect(truncate("a😀😀😀😀😀", 3), "wherever it starts").toBe("a😀😀…");
   });
 });
 

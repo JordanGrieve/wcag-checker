@@ -319,7 +319,7 @@ public class AuditJobs {
                     reflow_screenshot = :reflow, finished_at = now(), lease_token = NULL, lease_until = NULL
                 WHERE id = :id AND lease_token = :token
                 """)
-                .param("report", reportJson)
+                .param("report", storable(reportJson))
                 .param("screenshot", jpeg)
                 .param("reflow", reflowJpeg)
                 .param("id", claim.id())
@@ -327,6 +327,37 @@ public class AuditJobs {
                 .query(Integer.class)
                 .single() == 1;
     }
+
+    /**
+     * The JSON text with every U+0000 inside its strings as U+FFFD, the character HTML's parser
+     * puts in its place. A page's script can put one in any text a report quotes, and Postgres
+     * stores none, so without this one such page could never be scanned.
+     */
+    private static String storable(String json) {
+        if (!json.contains(NUL)) {
+            return json;
+        }
+        StringBuilder result = new StringBuilder(json.length());
+        int at = 0;
+        while (at < json.length()) {
+            if (json.startsWith(NUL, at)) {
+                result.append('�');
+                at += NUL.length();
+            } else if (json.charAt(at) == '\\') {
+                // Another escape, copied whole: in \\u0000 the first two characters are a
+                // backslash, and what follows is only text.
+                result.append(json, at, at + 2);
+                at += 2;
+            } else {
+                result.append(json.charAt(at));
+                at++;
+            }
+        }
+        return result.toString();
+    }
+
+    /** U+0000 as JSON writes it: it is never in a string as itself. */
+    private static final String NUL = "\\u0000";
 
     /** Ends the audit as failed, for good: no retry. */
     public boolean fail(Claim claim, FailureCode code, String message) {

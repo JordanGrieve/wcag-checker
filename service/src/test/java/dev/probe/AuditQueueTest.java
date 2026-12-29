@@ -429,6 +429,24 @@ class AuditQueueTest {
     }
 
     /**
+     * Text a report quotes can hold a U+0000, which a page's script can put anywhere and Postgres
+     * can't store, and emoji, which a probe that cuts a long text short can cut in half. Neither
+     * may cost the page its report, and half an emoji isn't kept: it would come back as "?".
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aReportThatQuotesOddCharactersIsStored() {
+        UUID id = jobs.insert(PageServer.url("/pages/odd-characters.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().status()).isEqualTo("done");
+        String stored = jobs.report(id).orElseThrow();
+        assertThat(json.readTree(stored).at("/target/title").asString()).startsWith("Odd characters 😀").endsWith("😀…");
+        assertThat(stored).contains("Before�after").contains("A�link").contains("😀…").doesNotContain("?…")
+                .as("a backslash and the rest, written out in the page").contains("Written \\\\u0000 out");
+    }
+
+    /**
      * The backstop for whatever else makes a report too big to keep (probe.worker.max-report): the
      * audit fails, saying so, and isn't tried again, as it would only come out the same.
      */

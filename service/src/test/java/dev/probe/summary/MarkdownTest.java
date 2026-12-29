@@ -41,6 +41,12 @@ class MarkdownTest {
         assertThat(text).hasSize(Markdown.MAX_TEXT_CHARS + 1).endsWith("…");
     }
 
+    /** An emoji is two of Java's chars. Half of one would be written out as "?". */
+    @Test
+    void longTextIsNeverCutThroughAnEmoji() {
+        assertThat(Markdown.text("x" + "😀".repeat(200))).isEqualTo("x" + "😀".repeat(Markdown.MAX_TEXT_CHARS - 1) + "…");
+    }
+
     @Test
     void urlsAreEscapedButNeverCut() {
         String url = "https://example.com/" + "a".repeat(200) + "?q=[1]";

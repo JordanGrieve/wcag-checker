@@ -99,8 +99,10 @@ export function colourWords(hex: string): string {
 /** Text cut to about `max` characters at a word boundary, with an ellipsis when cut. */
 export function truncate(text: string, max: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
+  // Spread gives whole characters: slicing the string could leave half an emoji at the end.
+  const characters = [...clean];
+  if (characters.length <= max) return clean;
+  const cut = characters.slice(0, max).join("");
   const space = cut.lastIndexOf(" ");
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }

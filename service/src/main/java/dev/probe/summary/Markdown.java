@@ -21,8 +21,9 @@ final class Markdown {
     /** Page text: shortened, with every special character escaped and nothing GitHub makes live by itself. */
     static String text(String raw) {
         String flat = oneLine(raw);
-        if (flat.length() > MAX_TEXT_CHARS) {
-            flat = flat.substring(0, MAX_TEXT_CHARS) + "…";
+        // Counted in code points: an emoji is two of Java's chars, and half of one is no character.
+        if (flat.codePointCount(0, flat.length()) > MAX_TEXT_CHARS) {
+            flat = flat.substring(0, flat.offsetByCodePoints(0, MAX_TEXT_CHARS)) + "…";
         }
         return inert(escape(flat));
     }

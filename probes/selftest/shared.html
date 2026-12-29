@@ -19,6 +19,8 @@
                             technology.
       data-expect-html      "whole": htmlOf is the element's whole outerHTML; "cut": its first
                             300 characters and an ellipsis.
+      data-expect-starts    what cut must return for the element's text at 5, 6 and 7
+                            characters, with a space between them.
 
     The selectors outside shadow roots are the ones every probe wrote before the helpers were
     shared, so a probe's report is unchanged by sharing them.
@@ -86,6 +88,8 @@
        data-expect-shown="true">Visible again</p>
   </div>
 
+  <p data-case="text is never cut through the middle of an emoji, which is two characters"
+     data-expect-starts="abcd… abcd😀… abcd😀e">abcd😀e</p>
   <p data-case="long HTML is cut to 300 characters" data-expect-html="cut">This paragraph is long enough
     that its outerHTML passes three hundred characters, so htmlOf keeps only the first three hundred
     and adds an ellipsis. The selector identifies the element; the HTML only helps a person read it,

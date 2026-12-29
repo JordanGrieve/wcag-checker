@@ -54,6 +54,8 @@ class SharedHelpersTest {
                   shown: helpers.isShown(element),
                   expectHtml: element.dataset.expectHtml ?? null,
                   html: helpers.htmlOf(element),
+                  expectStarts: element.dataset.expectStarts ?? null,
+                  starts: [5, 6, 7].map((length) => helpers.cut(element.textContent, length)).join(' '),
                   outerHtml: element.outerHTML,
                 };
               });
@@ -86,6 +88,9 @@ class SharedHelpersTest {
             if (c.get("inShadowRoot").equals(false)) {
                 assertThat(c.get("findsOnlyIt")).as("the selector finds this element and no other").isEqualTo(true);
             }
+        }
+        if (c.get("expectStarts") != null) {
+            assertThat(c.get("starts")).as("cut").isEqualTo(c.get("expectStarts"));
         }
         if (c.get("expectShown") != null) {
             assertThat(c.get("shown")).as("isShown").isEqualTo(Boolean.parseBoolean((String) c.get("expectShown")));
