@@ -2728,8 +2728,10 @@ div.group-fix + div.group-fix {
   margin-bottom: var(--space-3);
 }
 
-/* What each count is made of: a box over the page, under its button (above it when there is no
-   room below), never wider than the window less a margin. Where a browser can't anchor it, the
+/* What each count is made of: a box over the page, on the side of its button with more room, and
+   never bigger than that room: longer text scrolls inside it. It once ran past the bottom of a
+   phone's window, where Firefox doesn't scroll to what has focus in it (its Close button). In a
+   window too short to share with the button (400% zoom), and where a browser can't anchor it, the
    box sits in the middle of the window. Open, its button's marker turns as a disclosure's does. */
 .measured-toggle {
   anchor-name: --measured-toggle;
@@ -2752,18 +2754,27 @@ div.group-fix + div.group-fix {
   box-shadow: var(--shadow-lg);
 }
 
-@supports (anchor-name: --a) {
-  .measured-popover {
-    position-anchor: --measured-toggle;
-    position-try-fallbacks: flip-block;
-    inset: auto;
-    top: anchor(bottom);
-    right: var(--space-4);
-    left: anchor(left);
-    width: auto;
-    max-width: var(--measure);
-    max-height: 60dvh;
-    margin: var(--space-2) 0;
+@supports (position-area: bottom) {
+  @media (height >= 25rem) {
+    /* Its sizes and margins are now inside that side: from its button's edge to the window's. */
+    .measured-popover {
+      position-anchor: --measured-toggle;
+      position-area: bottom span-right;
+      position-try-fallbacks: flip-block;
+      position-try-order: most-height;
+      justify-self: stretch;
+      width: auto;
+      max-width: var(--measure);
+      max-height: calc(100% - 2 * var(--space-2));
+      margin: var(--space-2) var(--space-4) var(--space-2) 0;
+    }
+  }
+
+  @media (height >= 25rem) and (width < 48rem) {
+    .measured-popover {
+      position-area: bottom span-all;
+      margin-inline: var(--space-3);
+    }
   }
 }
 
@@ -2813,11 +2824,6 @@ div.group-fix + div.group-fix {
     display: block;
     width: var(--space-7);
     height: var(--space-7);
-  }
-
-  .measured-popover {
-    left: var(--space-3);
-    right: var(--space-3);
   }
 }
 

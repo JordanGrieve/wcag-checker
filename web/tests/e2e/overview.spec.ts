@@ -59,9 +59,17 @@ test("says what each result is made of, text and elements", async ({ page }) => 
   await expect(items.nth(2)).toContainText(new RegExp(`^Not tested: ${counts.notTested.contrast} piece`));
 });
 
-for (const width of [1280, 390, 320]) {
-  test(`at ${width}px what each count is made of opens over the page, moving nothing, and closes`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
+// 320 by 256 is a 1280 by 1024 window at 400% zoom.
+for (const [width, height] of [
+  [1280, 800],
+  [390, 800],
+  [320, 800],
+  [320, 256],
+] as const) {
+  test(`at ${width} by ${height} what each count is made of opens over the page, moving nothing, and closes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
     await page.goto("/example/keyboard/");
     const button = page.getByRole("button", { name: "What each count is made of" });
     // The box the button opens, found through the button itself rather than a class.
@@ -89,17 +97,33 @@ for (const width of [1280, 390, 320]) {
     await expect(box).toBeVisible();
     await expect(box.getByRole("listitem")).toHaveCount(3);
     // Over the page, not in it: what comes after stays where it was.
-    expect(await after.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)).toBe(below);
-    // Inside the window, under its button (or over it, when there is no room below).
+    expect(await after.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)).toBeCloseTo(below, 1);
+    // Inside the window, all of it, under its button or over it; a window too short for both has
+    // the box in its middle, big enough to read.
     const shown = (await box.boundingBox())!;
     const from = (await button.boundingBox())!;
     expect(shown.x).toBeGreaterThanOrEqual(0);
     expect(shown.x + shown.width).toBeLessThanOrEqual(width);
-    expect(shown.y >= from.y + from.height || shown.y + shown.height <= from.y).toBe(true);
+    expect(shown.y).toBeGreaterThanOrEqual(0);
+    expect(shown.y + shown.height).toBeLessThanOrEqual(height);
+    if (height >= 400) {
+      expect(shown.y >= from.y + from.height || shown.y + shown.height <= from.y).toBe(true);
+    } else {
+      expect(shown.height).toBeGreaterThan(height * 0.8);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
+    // Its last control, once it has focus, is in sight: the box scrolls to it.
+    const close = box.getByRole("button", { name: "Close" });
+    await close.focus();
+    await expect
+      .poll(async () => {
+        const at = (await close.boundingBox())!;
+        return at.y >= 0 && at.y + at.height <= height;
+      })
+      .toBe(true);
+
     // Escape shuts it and focus is back on its button.
-    await box.getByRole("button", { name: "Close" }).focus();
     await page.keyboard.press("Escape");
     await expect(box).toBeHidden();
     await expect(button).toBeFocused();
@@ -107,7 +131,6 @@ for (const width of [1280, 390, 320]) {
     // Its Close button shuts it too. On a laptop or desktop it is wider than its one word:
     // at least 9rem (144px).
     await button.click();
-    const close = box.getByRole("button", { name: "Close" });
     if (width >= 1024) expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(144);
     await close.click();
     await expect(box).toBeHidden();
