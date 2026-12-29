@@ -125,7 +125,7 @@ test.describe("check of several pages", () => {
       "The first page: Loading.",
       "The first page: Measuring.",
       "1 of 5 pages finished.",
-      "Every page is finished. Fetching their reports.",
+      "Fetching each page’s report.",
       "",
     ]);
     // Polling stopped with the check.

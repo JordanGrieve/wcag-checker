@@ -4319,6 +4319,8 @@ div.group-fix + div.group-fix {
   font-weight: var(--weight-heavy);
   line-height: var(--leading-none);
   letter-spacing: var(--tracking-tighter);
+  /* Digits of one width: "1" is narrower than "0", so " of 4" moved at each step. */
+  font-variant-numeric: tabular-nums;
 }
 
 .scan-steps {

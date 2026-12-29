@@ -805,7 +805,8 @@ export function checkHeadline(
 /** What the check's live region says before the first answer, while the reports come, and when done. */
 export const CHECK_LIVE = {
   waiting: "Asking the scanner how the check is going.",
-  fetching: "Every page is finished. Fetching their reports.",
+  // One line on a phone, as every message before it is: a second moved the page's list down.
+  fetching: "Fetching each page’s report.",
   done: "The check is done. The overview is below.",
 } as const;
 
