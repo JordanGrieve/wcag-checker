@@ -155,8 +155,9 @@ describe("the hosted scan's wording", () => {
     expect(privacyText(true, false)).toMatch(/^No analytics or third-party requests, .* only the address you type\.$/);
     const withBotCheck = privacyText(true, true);
     expect(withBotCheck).not.toContain("third-party");
-    // Loaded as a scan is started, not on every visit (components/useBotCheck.tsx).
-    expect(withBotCheck).toContain("When you start a scan, Cloudflare Turnstile checks");
+    // Loaded once the form is typed in or ticked, or "Scan again" is pressed: before a scan is
+    // started, and not on every visit (components/useBotCheck.tsx).
+    expect(withBotCheck).toContain("Once you use the scan form or scan again, Cloudflare Turnstile checks");
     expect(bannedWordsIn(withBotCheck, true)).toEqual([]);
   });
 

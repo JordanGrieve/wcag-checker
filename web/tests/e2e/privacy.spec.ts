@@ -69,6 +69,8 @@ test("says what a scan keeps and for how long, as the scanner does", async ({ pa
 test("names everyone else who handles it, with their own notices, and where to complain", async ({ page }) => {
   await page.goto("/privacy/");
   const others = page.getByRole("region", { name: "Who else handles it" });
+  // It loads as the box is typed in (scan-flow.spec.ts), before anybody has started a scan.
+  await expect(page.getByText("It loads once you type in or tick the scan form, or press Scan again")).toBeVisible();
   for (const name of ["Vercel", "Google Cloud", "Neon", "Cloudflare Turnstile"]) {
     await expect(others).toContainText(name);
   }
