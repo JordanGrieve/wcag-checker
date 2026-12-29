@@ -417,9 +417,10 @@
       }
     }
 
-    // A skip link is an in-page link among the first stops; only the first is checked.
+    // A skip link is an in-page link among the first stops; only the first is checked. One the page
+    // has taken away since (a cookie bar's, a menu's) has no place to be named by.
     let skipLink = null;
-    for (const element of reached.slice(0, 3)) {
+    for (const element of reached.slice(0, 3).filter((e) => e.isConnected)) {
       const href = element.localName === 'a' ? (element.getAttribute('href') ?? '') : '';
       if (href.startsWith('#') && href.length > 1) {
         let fragment = href.slice(1);

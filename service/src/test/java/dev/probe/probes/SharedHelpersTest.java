@@ -62,7 +62,18 @@ class SharedHelpersTest {
             }
             """.formatted(KEY);
 
+    /** An element the page has taken out of itself since a probe saw it, at the top of what went and below it. */
+    private static final String READ_REMOVED = """
+            () => {
+              const helpers = window[Symbol.for('%s')];
+              const bar = document.createElement('div');
+              bar.append(document.createElement('p'), document.createElement('p'));
+              return [bar, bar.lastElementChild].map(helpers.selectorFor);
+            }
+            """.formatted(KEY);
+
     private static List<Map<String, Object>> cases;
+    private static Object removed;
 
     @BeforeAll
     @SuppressWarnings("unchecked") // evaluate returns plain lists and maps; READ_CASES's shape
@@ -72,9 +83,16 @@ class SharedHelpersTest {
             try (ProbeWorld world = ProbeWorld.open(p)) {
                 // shared.js is a function expression like a probe's, so the probe installer installs it.
                 world.evaluate(ProbeScripts.installer("shared.js", KEY));
+                removed = world.evaluate(READ_REMOVED);
                 return (List<Map<String, Object>>) world.evaluate(READ_CASES);
             }
         });
+    }
+
+    /** One probe that throws ends the whole scan, so an element that went is still given a name. */
+    @Test
+    void anElementThePageRemovedIsStillNamed() {
+        assertThat(removed).isEqualTo(List.of("html > div", "html > div > p:nth-of-type(2)"));
     }
 
     @TestFactory

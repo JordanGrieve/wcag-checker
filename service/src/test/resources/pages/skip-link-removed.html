@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Skip link removed</title>
+</head>
+<body>
+  <!-- As a cookie bar or a menu that is drawn again: the link is gone by the end of the walk. -->
+  <a id="gone" href="#main">Skip to content</a>
+  <a id="kept" href="#nowhere">Skip to results</a>
+  <button>Before</button>
+  <main id="main">
+    <button>After</button>
+  </main>
+  <script>
+    const link = document.getElementById('gone');
+    link.addEventListener('blur', () => link.remove());
+  </script>
+</body>
+</html>

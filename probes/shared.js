@@ -36,7 +36,8 @@
   /** The element's own step in a path: its name, and its place when its parent has more like it. */
   function stepFor(node) {
     // parentNode, not parentElement: at the top of a shadow root the parent is the root itself.
-    const siblings = Array.from(node.parentNode.children);
+    // None at all, at the top of what the page has taken out of itself since a probe saw it.
+    const siblings = Array.from(node.parentNode?.children ?? [node]);
     if (node.localName.length > MAX_NAME_LENGTH) {
       return '*:nth-child(' + (siblings.indexOf(node) + 1) + ')';
     }
