@@ -174,8 +174,8 @@ function Members({ group }: { group: GroupView }) {
       </summary>
       <p className="members-lead">Which {plural(group.members.length, noun, nouns)}: each opens its finding.</p>
       <ul>
-        {group.members.map((m, i) => (
-          <li key={`${m.selector}-${i}`}>
+        {group.members.map((m) => (
+          <li key={m.anchor}>
             <a href={`#${m.anchor}`} className="target-link">
               {m.element}
             </a>{" "}

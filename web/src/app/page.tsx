@@ -70,7 +70,7 @@ function exampleToShow(): Example {
 export default function Home() {
   const example = exampleToShow();
   return (
-    <div className="landing">
+    <>
       <script
         type="application/ld+json"
         // JSON.stringify can't close the script element itself: "<" is escaped below.
@@ -98,6 +98,6 @@ export default function Home() {
       <AgentSection example={example} />
       <FaqSection report={example.report} />
       <FinalBand api={SCAN_API} exampleHref={example.href} />
-    </div>
+    </>
   );
 }

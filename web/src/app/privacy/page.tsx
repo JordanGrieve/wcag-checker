@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ContactEmail } from "@/components/ContactEmail";
 import { RuledRows, type RuledRow } from "@/components/RuledRows";
 import { ButtonLink } from "@/components/ui/Button";
 import {
@@ -61,7 +62,7 @@ const SCANNING: RuledRow[] = [
     detail: (
       <>
         It holds the page&rsquo;s address, what was found and the screenshots. It doesn&rsquo;t say who asked for it. To
-        have one deleted sooner, email its link to <Email />.
+        have one deleted sooner, email its link to <ContactEmail />.
       </>
     ),
   },
@@ -132,10 +133,6 @@ const RIGHTS: RuledRow[] = [
     },
   },
 ];
-
-function Email() {
-  return <a href={`mailto:${PRIVACY_CONTACT}`}>{PRIVACY_CONTACT}</a>;
-}
 
 // Wording as HANDOFF §10, as everywhere: plain, no verdicts. Each fact is in lib/privacy.ts, and
 // its numbers are checked against the scanner's settings (tests/unit/privacy.test.ts).

@@ -68,19 +68,7 @@ const LIST_FIELDS = ["failed", "needsHuman", "exempt", "notTested", "limitations
 
 export type ParseResult = { ok: true; report: ProbeReport } | { ok: false; message: string };
 
-/** Parses a report file's text. `fileName` only appears in messages. */
-export function parseReportText(text: string, fileName: string): ParseResult {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, message: `${fileName} isn't valid JSON, so it can't be read as a report (${detail}).` };
-  }
-  return checkReport(value, fileName);
-}
-
-/** Checks a parsed value is a report this viewer can show. */
+/** Checks a parsed value is a report this viewer can show. `fileName` only appears in messages. */
 export function checkReport(value: unknown, fileName: string): ParseResult {
   if (!isObject(value)) {
     return { ok: false, message: notAReport(fileName) };

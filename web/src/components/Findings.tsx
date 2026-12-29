@@ -339,9 +339,7 @@ function findingItem(
           Affects {about.affects}. Usually fixed by: {ownersWords(about.owners).toLowerCase()}. Level {entry.level}.
         </p>
         <RowEvidence entry={entry} />
-        <div className="finding-crop">
-          <Crop box={item.finding.box} evidence={shot.evidence} imageUrl={shot.imageUrl} subject={subject} />
-        </div>
+        <Crop box={item.finding.box} evidence={shot.evidence} imageUrl={shot.imageUrl} subject={subject} />
       </div>
     ),
   };

@@ -6,7 +6,7 @@
 import { EXAMPLE_PATH } from "@/lib/links";
 import { OVERLAYS_PATH, PRIVACY_PATH, SITE_NAME, STATEMENT_PATH, WORDS_PATH } from "@/lib/site";
 import { TURNSTILE_SITE_KEY } from "@/lib/turnstile";
-import { privacyText } from "@/lib/words";
+import { SCAN_NOTICE, privacyText } from "@/lib/words";
 import { BrandMark } from "./BrandMark";
 import { FooterGroup } from "./FooterGroup";
 import { FooterLinkTo } from "./FooterLinkTo";
@@ -62,10 +62,7 @@ export function SiteFooter({ scanOn }: { scanOn: boolean }) {
           </nav>
         </div>
         <div className="footer-bar">
-          {/* Straight apostrophe: the wording check allows exactly the report's own notice. */}
-          <p className="footer-notice">
-            {"An automated scan can't show a page is accessible. It shows what was measured."}
-          </p>
+          <p className="footer-notice">{SCAN_NOTICE}</p>
           <p className="footer-privacy">{privacyText(scanOn, TURNSTILE_SITE_KEY !== null)}</p>
         </div>
       </div>

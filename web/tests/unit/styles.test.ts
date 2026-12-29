@@ -1,14 +1,14 @@
-// No dead CSS (ENGINEERING.md §4, no dead code): a token in tokens.css that nothing reads, and a
-// class in globals.css that no markup has. The site's markup and code are src/**/*.tsx and *.ts;
-// its styles are src/app/*.css.
+// No dead CSS (ENGINEERING.md §4, no dead code): a token in tokens.css that nothing reads, a class
+// in globals.css that no markup has, and a class in the markup that nothing looks for. The site's
+// markup and code are src/**/*.tsx and *.ts; its styles are src/app/*.css.
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = resolve(__dirname, "../../src");
 
-function read(pattern: RegExp): string {
-  return readdirSync(SRC, { recursive: true, withFileTypes: true })
+function read(pattern: RegExp, folder = SRC): string {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && pattern.test(entry.name))
     .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
     .join("\n");
@@ -17,6 +17,7 @@ function read(pattern: RegExp): string {
 const TOKENS = readFileSync(join(SRC, "app/tokens.css"), "utf8");
 const STYLES = read(/\.css$/).replace(/\/\*[\s\S]*?\*\//g, "");
 const CODE = read(/\.tsx?$/);
+const TESTS = read(/\.spec\.ts$/, resolve(__dirname, "../e2e"));
 
 describe("tokens.css", () => {
   it("declares only tokens something reads", () => {
@@ -64,5 +65,20 @@ describe("globals.css", () => {
       return !stems.some((stem) => CODE.includes(stem));
     });
     expect(unwritten).toEqual([]);
+  });
+
+  it("has a use for every class the markup names: a style, or a test that looks for it", () => {
+    const named = new Set(
+      [...CODE.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)]
+        // What a template puts in isn't known here, so only the names written out whole count.
+        .flatMap((match) => (match[1] ?? match[2]!).replace(/[\w-]*\$\{[^}]*\}[\w-]*/g, " ").split(/\s+/))
+        .filter((name) => name !== ""),
+    );
+    expect(named.size).toBeGreaterThan(200);
+    const unused = [...named].filter((name) => {
+      const selector = new RegExp(`\\.${name}(?![\\w-])`);
+      return !selector.test(STYLES) && !selector.test(TESTS);
+    });
+    expect(unused).toEqual([]);
   });
 });

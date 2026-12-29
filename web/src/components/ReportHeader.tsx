@@ -30,7 +30,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
   const title = reportTitle(report);
   const shot = report.evidence !== null && imageUrl !== null;
   const { failed: imageFailed, image: screenshot } = useImageFailed(imageUrl);
-  const classes = ["report-band", "band-white", "report-band-full", shot ? "has-shot" : "no-shot"];
+  const classes = ["report-band", "report-band-full", ...(shot ? ["has-shot"] : [])];
   return (
     <header className={classes.join(" ")} data-testid="report-band">
       <div className="report-band-inner page" data-lift>
@@ -45,9 +45,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
             {isWebAddress(target.finalUrl) && (
               <a className="address-open" href={target.finalUrl}>
                 Open<span className="visually-hidden"> the scanned page</span>
-                <span className="address-arrow" aria-hidden="true">
-                  {" ↗"}
-                </span>
+                <span aria-hidden="true">{" ↗"}</span>
               </a>
             )}
           </p>
@@ -106,7 +104,7 @@ export function CompactReportHeader({ report, headingRef, actions }: Omit<Props,
   const target = report.target;
   const c = report.conditions;
   return (
-    <header className="report-band band-white report-band-compact" data-testid="report-band">
+    <header className="report-band report-band-compact" data-testid="report-band">
       <div className="report-band-inner page" data-lift>
         <div className="band-line">
           <h2 id="report-heading" ref={headingRef} tabIndex={-1} className="band-title">

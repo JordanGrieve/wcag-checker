@@ -395,7 +395,7 @@ function Step({
         {note !== undefined && (
           <>
             {" "}
-            <span className="scan-step-note">{note}</span>
+            <span>{note}</span>
           </>
         )}
         {reason !== undefined && (

@@ -79,7 +79,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
       </p>
       <div className="detail-columns">
         <div className="detail-main">
-          <Card as="div" className="detail-card detail-card-main">
+          <Card as="div" className="detail-card">
             <StateTag as="p" state={entry.state}>
               {STATE_WORDS[entry.state]} · level {entry.level}
             </StateTag>
@@ -187,7 +187,7 @@ function ContrastEvidence({ entry }: { entry: Entry }) {
             </span>
           ))}
       </div>
-      <dl className="facts compact">
+      <dl className="facts">
         <div>
           <dt>Text</dt>
           <dd>{subject}</dd>
@@ -268,7 +268,7 @@ function ReviewEvidence({ entry }: { entry: Entry }) {
           />
         </span>
       </div>
-      <dl className="facts compact">
+      <dl className="facts">
         <div>
           <dt>Text</dt>
           <dd>{quoted(f.text)}</dd>

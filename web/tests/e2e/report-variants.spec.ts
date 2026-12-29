@@ -135,7 +135,7 @@ test.describe("header band", () => {
     await showReport(page, audit, false);
     await expect(page.locator("#report-heading")).toHaveText(audit.target.title);
     await expect(band(page).locator(".band-shot")).toHaveCount(0);
-    await expect(band(page)).toHaveClass(/no-shot/);
+    await expect(band(page)).not.toHaveClass(/has-shot/);
     await expect(band(page).locator(".band-source")).toHaveText("Report · scanned by WCAG Checker's hosted scanner");
     const notice = await band(page).locator(".report-notice").boundingBox();
     expect(notice!.width).toBeGreaterThan(1000);

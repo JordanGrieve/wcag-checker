@@ -331,7 +331,7 @@ function isFinished(page: CheckAudit): boolean {
  */
 function PageList({ pages }: { pages: readonly CheckAudit[] }) {
   return (
-    <ol className="scan-steps check-pages" aria-label="Pages">
+    <ol className="scan-steps" aria-label="Pages">
       {pages.map((page) => {
         const look =
           page.status === "done"
@@ -391,7 +391,7 @@ function Overview({
                 <strong className="url">{shownAddress(check.url)}</strong>.{" "}
                 {checkCountedText(totals.pages, pages.length)}
               </p>
-              {totals.pages > 0 && <p className="check-sentence">{overviewSentence(totals)}</p>}
+              {totals.pages > 0 && <p>{overviewSentence(totals)}</p>}
               {stopped !== null && <p>{stopped}</p>}
             </div>
             {/* What every report says it is not (HANDOFF §10): the pages' reports each carry it, and so does their overview. */}
@@ -608,7 +608,7 @@ function SiteFixes({ fixes, pagesRead }: { fixes: SiteFix[]; pagesRead: number }
                   <li key={page.id}>
                     <SiteLink href={permalinkHref(page.id, "fix-first")} className="check-fix-page">
                       <span className="url">{shownAddress(page.url)}</span>{" "}
-                      <span className="check-fix-count">({plural(page.failures, "failure", "failures")})</span>
+                      <span>({plural(page.failures, "failure", "failures")})</span>
                     </SiteLink>
                   </li>
                 ))}

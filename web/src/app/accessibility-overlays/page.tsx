@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NumberedList } from "@/components/NumberedList";
 import { OverlayDemo } from "@/components/OverlayDemo";
+import { RuledRows } from "@/components/RuledRows";
 import { ButtonLink } from "@/components/ui/Button";
 import { EXAMPLE_PATH } from "@/lib/links";
 import { SCAN_API } from "@/lib/scan-status";
@@ -138,14 +139,7 @@ export default function Overlays() {
           <h2 id="what-heading" data-lift>
             Why it doesn&rsquo;t work
           </h2>
-          <ul className="ruled">
-            {REASONS.map(({ title, detail }) => (
-              <li key={title}>
-                <h3>{title}</h3>
-                <p>{detail}</p>
-              </li>
-            ))}
-          </ul>
+          <RuledRows rows={REASONS} />
         </div>
       </section>
 
