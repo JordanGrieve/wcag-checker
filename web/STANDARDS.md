@@ -120,7 +120,7 @@ The small primitives are in `src/components/ui/`:
 | `FilterChoice`, `LevelFilter` | A filter as a row of buttons, one pressed; the WCAG level filter |
 | `ClearFilters` | "Clear the filters", always in the row, switched off with `aria-disabled` when there is nothing to clear |
 | `Unavailable` | Something that can't be shown or done, said plainly, with what to do instead |
-| `PageHeader` | A page's heading with an optional kicker, facts and actions |
+| `PageHeader` | The heading of a page with no design of its own (an error), which can take focus |
 
 And beside them in `src/components/`, the report's own pieces:
 

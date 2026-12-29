@@ -20,7 +20,7 @@ interface Props {
   pageKey: string;
   imageUrl: string | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  /** More buttons after Copy link and Save as PDF (a hosted scan's Download report and Scan again). */
+  /** More buttons after Copy link and Save as PDF (a hosted scan's Scan again). */
   actions?: ReactNode;
 }
 

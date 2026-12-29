@@ -157,8 +157,15 @@ Postgres so they hold across API instances; over one, 429 with `Retry-After` and
 | Limit | Default | Property |
 |---|---|---|
 | per client (address) | 3 an hour, 10 a day | `probe.api.rate-limit.max`, `.window`, `.daily-max` |
-| per site (host without `www.`) | 5 a day | `probe.api.site-limit.daily-max` |
-| everyone together | 75 a day | `probe.api.daily-limit` |
+| per network (IPv4 /24, IPv6 /48) | 20 an hour | `probe.api.network-limit.max`, `.window` |
+| per site (host without `www.`) | 10 a day | `probe.api.site-limit.daily-max` |
+| everyone together | 150 a day; 2,000 scans and 20 hours of scanning a month | `probe.api.daily-limit`, `.monthly-limit`, `.monthly-worker-time` |
+| reports and screenshots sent | 400 MB an hour (300 MB of it screenshots); 100 MB to one address | `probe.api.download-bytes.hourly-max`, `.screenshots-hourly-max`, `.client-hourly-max` |
+
+Each page of a check of several pages counts for the site and for everyone; the check counts once
+for the address and the network. Apart from these, one address may make 600 requests of any kind a
+minute, 30 of them for screenshots (`probe.api.request-limit.*`, `api.RequestLimit`), counted in
+memory by each API instance.
 
 A cached answer is not counted; nor is a URL refused before any DNS lookup (a typo). The site's
 and everyone's counts are taken only for a URL that will really be scanned. Fixed windows: a

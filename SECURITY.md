@@ -30,7 +30,7 @@ live scanner, keep to its limits (3 scans an hour for each visitor) and to pages
 
 - A scan that misses an accessibility failure, or reports one wrongly: open an ordinary issue.
 - A permalink to a report being readable by anyone who has the link: that is how they are shared,
-  and the privacy page says so. Reports are deleted after 30 days.
+  and the privacy page says so. Reports are deleted after 7 days.
 - The API having no login: it is public on purpose, behind the limits above.
 
 Only the code on `main` and what is deployed from it is supported; there are no older versions.

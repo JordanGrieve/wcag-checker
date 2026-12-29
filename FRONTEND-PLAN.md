@@ -313,7 +313,8 @@ GET /v1/checks/{id}
   - the rate limit is per client in Postgres (10 per 10 minutes, cached answers free), with
     `X-Forwarded-For` read by a configured number of trusted proxies (default: not at all).
     Tightened 24 November 2026: per address 3 an hour and 10 a day, per site 5 a day, everyone together 75 a day, a cache of an
-    hour, a bot check (Cloudflare Turnstile) and a cap on the request's size;
+    hour, a bot check (Cloudflare Turnstile) and a cap on the request's size. Raised 9 December 2026, with checks of up to
+    5 pages: per site 10 a day, everyone together 150 a day and 2,000 a month (today's: `service/README.md`, "Limits");
   - at most `probe.worker.max-running` audits run across all workers, `max-browsers` per worker,
     and with `probe.api.max-queued` audits waiting new ones get the contract's 429 (no new code).
 - **Known gaps, closed by the egress proxy (S3):**

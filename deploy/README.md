@@ -183,7 +183,7 @@ Set by steps 8 and 9; listed so you know what each is.
 | `PROBE_ENVIRONMENT` | both | `prod`: the Spring profile added to `api` or `worker` (`application-prod.properties`) |
 | `PROBE_GCP_PROJECT`, `PROBE_GCP_REGION`, `PROBE_WORKER_JOB` | API | which job the API starts |
 | `PROBE_API_ALLOWED_ORIGINS` | API | the viewer's address(es), for CORS |
-| `PROBE_TURNSTILE_SECRET` | API, from Secret Manager | Cloudflare Turnstile's secret key (step 13). Unset: the bot check is off. |
+| `PROBE_TURNSTILE_SECRET` | API, from Secret Manager | Cloudflare Turnstile's secret key (step 13). In production the API refuses to start without it (`probe.api.turnstile.required`). |
 | `PROBE_BROWSER_SANDBOX` | worker | unset (on). See "Chromium's sandbox". |
 | `PROBE_DB_SSLMODE` | either | unset (`verify-full`). `require` only if the certificate check ever fails; it still encrypts. |
 
@@ -226,9 +226,11 @@ are refused. Most people see nothing; when Cloudflare is unsure, it shows one ch
 4. `deploy/gcp/11-check.sh` should now say the bot check is on (its scan has no token). Scan a
    page from the viewer to see a whole scan through.
 
-Do 2 before 3: once the API's check is on, a viewer without the site key can't scan. To switch
-it off, remove the secret from the service (`gcloud run services update probe-api
---remove-secrets=PROBE_TURNSTILE_SECRET`) and delete the secret, or step 9 adds it back.
+Do 2 before 3: once the API's check is on, a viewer without the site key can't scan. It can't be
+switched off by removing the secret: in production the API refuses to start without one, so the
+new revision fails and the old one goes on serving. Running without the check also takes
+`PROBE_API_TURNSTILE_REQUIRED=false` on the service. Don't, unless Cloudflare itself is the problem:
+the check is what keeps scripts from spending the day's scans.
 
 The viewer also sends security headers with every page (`web/vercel.json`): no framing by other
 sites, no type guessing, a strict referrer policy, and no camera, microphone or location.
