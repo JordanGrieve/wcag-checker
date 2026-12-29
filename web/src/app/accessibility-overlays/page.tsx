@@ -64,7 +64,7 @@ const EVIDENCE: Evidence[] = [
   {
     figure: "European law",
     topic: "whether overlays meet it",
-    says: "Overlays don’t meet it, say the European Disability Forum and the IAAP.",
+    says: "Overlays don’t meet it, say the European Disability Forum (EDF) and the International Association of Accessibility Professionals (IAAP).",
     href: "https://www.edf-feph.org/publications/joint-statement-on-accessibility-overlays/",
     source: "EDF and IAAP joint statement, 2023",
   },
