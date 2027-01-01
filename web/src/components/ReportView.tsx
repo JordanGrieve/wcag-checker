@@ -200,10 +200,11 @@ function LoadedReport({
   }
 
   /**
-   * A link from one view to another (the Keyboard, Narrow screen and Page structure tabs' counts):
-   * shown in place, and, because the link goes with the view it was in, focus moves to the new
-   * view's heading once its tab shows (the pendingFocus effect above). The status message moves
-   * with it, or it would still name the view the link was in.
+   * A link from one view to another (the Keyboard, Narrow screen and Page structure tabs' counts,
+   * and the overview's What to fix first, at the same address as its tab: 2.4.9): shown in place,
+   * and, because the link goes with the view it was in, focus moves to the new view's heading once
+   * its tab shows (the pendingFocus effect above). The status message moves with it, or it would
+   * still name the view the link was in.
    */
   function viewTarget(next: ViewState): ViewTarget {
     return {
@@ -262,7 +263,7 @@ function LoadedReport({
 
         <div className={open !== null ? "screen-hidden" : undefined} data-testid="report-body">
           <section id="overview" className={shownOnScreen("overview")} aria-labelledby="overview-heading">
-            <Overview report={report} />
+            <Overview report={report} fixFirst={viewTarget({ ...view, tab: "fix-first" })} />
           </section>
           <section id="fix-first" className={shownOnScreen("fix-first")} aria-labelledby="fix-first-heading">
             <FixFirstView groups={fixGroups.groups} problem={fixGroups.problem} />
