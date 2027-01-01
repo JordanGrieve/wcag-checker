@@ -342,6 +342,27 @@ test("how a page was scanned is plain words too, with no pill round any of them"
   for (const detail of await details.all()) expect(await shape(detail), await detail.innerText()).toEqual(NO_PILL);
 });
 
+test("the dots between them show where the browser drops content's alternative text", async ({ page }) => {
+  // Safari before 17.4 and Firefox before 128 drop a whole `content: … / ""` declaration. The
+  // stylesheet is served here without that one declaration, as they read it: the plain `content`
+  // before it must still draw the dot, or each detail runs into the next.
+  let removed = 0;
+  await page.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replace(/content:\s*" ·"\s*\/\s*""\s*;?/g, () => {
+      removed++;
+      return "";
+    });
+    await route.fulfill({ response, body: css });
+  });
+  await page.goto("/example/audit/");
+  const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
+  await expect(details).toHaveCount(5);
+  expect(removed).toBeGreaterThan(0);
+  const after = await details.evaluateAll((all) => all.map((detail) => getComputedStyle(detail, "::after").content));
+  expect(after).toEqual(['" ·"', '" ·"', '" ·"', '" ·"', "none"]);
+});
+
 // The tab bar's three layouts (ReportTabs.tsx, globals.css): a button and a list on a phone, five
 // links and a More button on a tablet, all nine links from 80rem. One set of links; CSS chooses.
 test.describe("tab bar layouts", () => {
