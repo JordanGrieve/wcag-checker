@@ -2505,6 +2505,18 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   }
 }
 
+/* Glide: the closing "Scan a page" scrolls smoothly up to the scan box (components/GlideLink.tsx
+   marks <html> data-glide for that one scroll; with reduced motion the site-wide rule makes it a
+   jump). The room asked for above the box takes the page to its very top, headline and all, and on
+   a window too short to show both, stops with the box half-way down it, never out of sight. */
+html[data-glide] {
+  scroll-behavior: smooth;
+}
+
+html[data-glide] #scan-url {
+  scroll-margin-top: 50vh;
+}
+
 .report-main {
   padding-top: var(--space-8);
   padding-bottom: var(--space-section);

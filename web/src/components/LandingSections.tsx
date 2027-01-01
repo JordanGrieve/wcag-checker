@@ -25,6 +25,7 @@ import { Accordion, type AccordionItem } from "./Accordion";
 
 import { CoverageTiles } from "./CoverageTiles";
 import { Crop } from "./Crop";
+import { GlideLink } from "./GlideLink";
 import { Swatch } from "./Swatch";
 import { SCANS_AN_HOUR } from "@/lib/scan-limits";
 import { ButtonLink } from "./ui/Button";
@@ -327,9 +328,13 @@ export function FinalBand({ api, exampleHref }: { api: string | null; exampleHre
     <section className="band band-deep band-call" aria-labelledby="final-heading">
       <div className="container">
         <h2 id="final-heading">See what a scan measures on your page</h2>
-        <ButtonLink size="large" href={api === null ? exampleHref : "#scan-url"}>
-          {api === null ? "See an example report" : "Scan a page"}
-        </ButtonLink>
+        {api === null ? (
+          <ButtonLink size="large" href={exampleHref}>
+            See an example report
+          </ButtonLink>
+        ) : (
+          <GlideLink>Scan a page</GlideLink>
+        )}
       </div>
     </section>
   );

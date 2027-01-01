@@ -51,6 +51,59 @@ test("the landing page's last “Scan a page”, back up the same page", async (
   await expectTabGoesOnFrom(scanBox(page));
 });
 
+/**
+ * Clicks the landing page's last "Scan a page" and waits until the page has stopped at its very
+ * top. Gives whether it was ever drawn part-way there: in the middle half of the distance, as
+ * Firefox draws a jump in two steps, the first close to where it ends.
+ */
+async function glidesToTheTop(page: Page): Promise<boolean> {
+  await page.goto("/");
+  const link = page
+    .getByRole("region", { name: "See what a scan measures on your page" })
+    .getByRole("link", { name: "Scan a page" });
+  await link.scrollIntoViewIfNeeded();
+  const from = await page.evaluate(() => {
+    const drawn: number[] = [];
+    const record = () => {
+      drawn.push(window.scrollY);
+      requestAnimationFrame(record);
+    };
+    record();
+    Object.assign(window, { drawn });
+    return window.scrollY;
+  });
+  expect(from, "the link is well down the page").toBeGreaterThan(1000);
+  await link.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  const drawn = await page.evaluate(() => (window as unknown as { drawn: number[] }).drawn);
+  return drawn.some((y) => y > from * 0.25 && y < from * 0.75);
+}
+
+test.describe("with motion on", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the landing page's last “Scan a page” scrolls smoothly up to the top, onto the scan box", async ({ page }) => {
+    expect(await glidesToTheTop(page), "drawn part-way up").toBe(true);
+    await expect(scanBox(page)).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test("the landing page's last “Scan a page” jumps to the top with reduced motion (2.3.3)", async ({ page }) => {
+  expect(await glidesToTheTop(page), "drawn part-way up").toBe(false);
+  await expect(scanBox(page)).toBeFocused();
+});
+
+test("the landing page's last “Scan a page”, in a very short window: the scan box is in view", async ({ page }) => {
+  // A 1280 by 1024 window at 400% zoom.
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.goto("/");
+  const end = page.getByRole("region", { name: "See what a scan measures on your page" });
+  await follow(end.getByRole("link", { name: "Scan a page" }));
+  await expect(scanBox(page)).toBeFocused();
+  await expect(scanBox(page)).toBeInViewport({ ratio: 1 });
+});
+
 test("the overlays page's “Scan a page”, from another page", async ({ page }) => {
   await page.goto("/accessibility-overlays/");
   await follow(page.getByRole("main").getByRole("link", { name: "Scan a page" }));
