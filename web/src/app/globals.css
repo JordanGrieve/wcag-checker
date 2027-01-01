@@ -1938,7 +1938,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
     "source"
     "title"
     "address"
-    "pills"
+    "details"
     "actions"
     "notice"
     "shot";
@@ -2014,23 +2014,23 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   overflow-wrap: anywhere;
 }
 
-.band-pills {
-  grid-area: pills;
+/* How the page was scanned: plain words with a dot between them, no shape round each (Jordan,
+   January 2027). The dot ends a line that wraps rather than starting the next, and its empty
+   alternative keeps screen readers from reading it out: the list already parts them. */
+.band-details {
+  grid-area: details;
   list-style: "";
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: var(--space-3) 0 0;
   padding: 0;
-}
-
-.band-pills li {
-  padding: 0.15em 0.75em;
-  border-radius: var(--radius-pill);
-  background: var(--color-sunken);
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+}
+
+.band-details li:not(:last-child)::after {
+  content: " ·" / "";
 }
 
 .band-actions {
@@ -2135,7 +2135,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
       "source shot"
       "title shot"
       "address shot"
-      "pills shot"
+      "details shot"
       "actions shot"
       "notice shot";
   }
@@ -4879,7 +4879,6 @@ div.group-fix + div.group-fix {
 
   /* Backgrounds that carry meaning (the notice, colour chips, the counts) print as shown. */
   .coverage-key,
-  .band-pills li,
   .chip,
   .crop,
   .swatch-canvas,

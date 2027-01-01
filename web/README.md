@@ -275,7 +275,7 @@ For the chosen page:
   scanned by WCAG Checker's hosted scanner"; `lib/overview.ts`), the page's title as the page's one `h1`, its address in a monospace box
   (cut with an ellipsis when long; the whole address is still its text and is written out in
   "How the page was scanned") with **Open ↗** only for `http` and `https` addresses, the scan's
-  details as pills (date, browser, window, colour scheme, Probe version), the buttons (**Copy
+  details in plain words (date, browser, window, colour scheme, Probe version), the buttons (**Copy
   link**, which shows **Copied** on the button for a
   few seconds, **Save as PDF**, **Scan again** for a hosted
   scan), and under a thin rule the report's notice as a bold line. Beside them, the report's own screenshot in a plain browser

@@ -2,7 +2,7 @@
 // tab, the band the same on every tab, the sticky tabs leaving focus in sight, on the
 // built example reports with the engine's real reports. Reports changed by
 // hand (no screenshot, a long address, nothing failed) are in report-variants.spec.ts.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { findingAnchor, findingKey } from "../../src/lib/finding-key";
 import { fixtureJson } from "../fixtures";
 
@@ -61,7 +61,7 @@ test.describe("header band", () => {
     const first = (await band(page).boundingBox())!;
 
     const same = async (where: string) => {
-      await expect(band(page).locator(".band-pills"), where).toBeVisible();
+      await expect(band(page).locator(".band-details"), where).toBeVisible();
       await expect(band(page).locator(".band-source"), where).toBeVisible();
       await expect(band(page).locator(".report-notice"), where).toBeVisible();
       await expect(band(page).locator(".band-shot .shot-bar"), where).toBeVisible();
@@ -314,6 +314,14 @@ test.describe("tabs", () => {
   });
 });
 
+/** What would make words look like a pill. */
+const shape = (words: Locator) =>
+  words.evaluate((el) => {
+    const { backgroundColor, borderRadius, padding } = getComputedStyle(el);
+    return { backgroundColor, borderRadius, padding };
+  });
+const NO_PILL = { backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" };
+
 test("which list a finding is in is plain words, with no pill round them", async ({ page }) => {
   for (const [path, words] of [
     ["/example/audit/#" + findingAnchor(audit.failed[0]!), /^Failed · level A+$/],
@@ -321,12 +329,15 @@ test("which list a finding is in is plain words, with no pill round them", async
   ] as const) {
     await page.goto(path);
     const state = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true }).first();
-    const look = await state.evaluate((el) => {
-      const { backgroundColor, borderRadius, padding } = getComputedStyle(el);
-      return { backgroundColor, borderRadius, padding };
-    });
-    expect(look, path).toEqual({ backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" });
+    expect(await shape(state), path).toEqual(NO_PILL);
   }
+});
+
+test("how a page was scanned is plain words too, with no pill round any of them", async ({ page }) => {
+  await page.goto("/example/audit/");
+  const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
+  await expect(details).toHaveCount(5);
+  for (const detail of await details.all()) expect(await shape(detail), await detail.innerText()).toEqual(NO_PILL);
 });
 
 // The tab bar's three layouts (ReportTabs.tsx, globals.css): a button and a list on a phone, five

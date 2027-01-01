@@ -583,7 +583,7 @@ test.describe("print", () => {
     await expect(page.locator(".report-notice")).toHaveText(report.notice);
     await expect(page.locator(".fix-groups, #fix-first-heading").first()).toBeVisible();
     // Every tab's view, and the whole header band, whatever tab showed.
-    for (const part of ["#overview", "#fix-first", "#findings", "#coverage", ".band-pills", ".band-source"]) {
+    for (const part of ["#overview", "#fix-first", "#findings", "#coverage", ".band-details", ".band-source"]) {
       await expect(page.locator(part), part).toBeVisible();
     }
 

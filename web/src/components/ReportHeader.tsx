@@ -1,8 +1,8 @@
 "use client";
 
 // The band across the top of a report (design D2): where the report came from, the page's title
-// as the page's one h1, its address (with "Open" for a web address), the scan's details as
-// pills, the buttons, and the report's notice; beside them, the report's own screenshot in a
+// as the page's one h1, its address (with "Open" for a web address), the scan's details in plain
+// words, the buttons, and the report's notice; beside them, the report's own screenshot in a
 // browser frame. It is the same on every tab and with a finding open, so changing tab never
 // moves the page under it. Under a bundled example's introduction, which already has the
 // page's h1 and a picture, it is CompactReportHeader instead: one line.
@@ -55,7 +55,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
             </p>
           )}
         </div>
-        <ul className="band-pills" aria-label="How it was scanned">
+        <ul className="band-details" aria-label="How it was scanned">
           <li>
             <ScanTime at={target.scannedAt} />
           </li>
