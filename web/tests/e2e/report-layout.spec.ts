@@ -413,6 +413,36 @@ test.describe("tab bar layouts", () => {
     });
   }
 
+  // With the bar near the bottom of the window there was room under it for part of a link, or none,
+  // and the page scrolled up to 94px too little: the list opened cut off, and scrolled, in a
+  // window with room for all of it (January 2027).
+  test("on a phone, the whole list shows wherever the bar was, in a window with room for it", async ({ page }) => {
+    await open(page, 390, 844);
+    const button = sections(page);
+    const end = await bar(page).evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+    // How far up the window the bar ends: its last pixel out of sight, at the edge, and then
+    // less and less than a link's height clear of it, a link clear, and with plenty of room.
+    for (const clear of [-20, 0, 12, 40, 60, 200]) {
+      await page.evaluate((y) => window.scrollTo(0, y), end - 844 + clear);
+      const before = await page.evaluate(() => window.scrollY);
+      await button.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      const list = page.locator("#report-tabs-panel");
+      const look = () =>
+        list.evaluate((el) => ({
+          hidden: el.scrollHeight - el.clientHeight,
+          below: Math.max(0, Math.round(el.getBoundingClientRect().bottom - window.innerHeight)),
+        }));
+      await expect.poll(look, `${clear}px clear`).toEqual({ hidden: 0, below: 0 });
+      // It scrolled only as far as the list needed, so what was being read stays near.
+      const spare = await list.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+      const moved = (await page.evaluate(() => window.scrollY)) - before;
+      if (moved > 0) expect(spare, `${clear}px clear`).toBeLessThanOrEqual(2);
+      await button.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
   for (const width of [768, 1024, 1279]) {
     test(`a tablet (${width}px): five links and More, which opens the page checks`, async ({ page }) => {
       await open(page, width);

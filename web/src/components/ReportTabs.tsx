@@ -115,12 +115,17 @@ export function ReportTabs({ current, hrefFor, onSelect }: Props) {
     // How far down the window the bar ends: the open list takes the rest, at most (globals.css).
     const place = () => element.style.setProperty("--tabs-end", `${element.getBoundingClientRect().bottom}px`);
     place();
-    // A list that would have to scroll gets more of the window first: the page scrolls until the
-    // bar is where it sticks.
+    // A list that would have to scroll gets more of the window first: the page scrolls until all of
+    // it shows, or the bar is where it sticks. What is hidden is what the window has no room for
+    // under the bar, not what the list itself cuts off: it is never shorter than one link
+    // (globals.css), so near the bottom of the window part of it is past the edge.
+    const { top, bottom } = element.getBoundingClientRect();
     const list = isShown(sections.current) ? panel.current : checks.current;
-    const hidden = list === null ? 0 : list.scrollHeight - list.clientHeight;
+    // Its whole height, borders and all.
+    const height = list === null ? 0 : list.scrollHeight + list.offsetHeight - list.clientHeight;
+    const hidden = Math.ceil(height - (window.innerHeight - bottom));
     const sticksAt = Number.parseFloat(getComputedStyle(element).top) || 0;
-    const room = Math.max(0, element.getBoundingClientRect().top - sticksAt);
+    const room = Math.max(0, top - sticksAt);
     if (hidden > 0 && room > 0) window.scrollBy({ top: Math.min(hidden, room), behavior: "instant" });
     place();
 
