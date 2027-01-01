@@ -76,15 +76,11 @@ function scanLink(within: Locator): Locator {
   return within.getByRole("link", { name: "Scan a page" });
 }
 
-/** One frame as the browser drew it: when (ms), and how far down the page it was. */
-type Frame = { at: number; y: number };
-
 /**
- * Clicks one of them and waits until the page is drawn at its very top. Gives whether it glided
- * there: drawn somewhere on the way, and a tenth of a second or more in coming. A jump is drawn
- * nowhere on the way, or in Firefox sometimes once, a frame before it ends. How many places it is
- * drawn at, and where, says nothing: WebKit glides in a fifth of a second, which a busy machine
- * draws in two or three frames, and GitHub's once drew none of them in the middle half.
+ * Clicks one of them and waits until the page is at its very top. Gives whether it glided there:
+ * whether the page had yet to leave when the browser put focus on the scan box, which it does as it
+ * starts the scroll. A jump is over by then. What is drawn on the way can't tell them apart:
+ * WebKit glides in a fifth of a second, and a busy machine may draw none of it (January 2027).
  */
 async function glidesToTheTop(page: Page, { width, reach }: (typeof SCAN_LINKS)[number]): Promise<boolean> {
   await page.setViewportSize({ width, height: 800 });
@@ -97,23 +93,20 @@ async function glidesToTheTop(page: Page, { width, reach }: (typeof SCAN_LINKS)[
   await expect(page.locator("html")).not.toHaveAttribute("data-header");
   const link = await reach(page);
   await link.scrollIntoViewIfNeeded();
-  await page.evaluate(() => {
-    const frames: Frame[] = [];
-    const record = () => {
-      frames.push({ at: performance.now(), y: window.scrollY });
-      requestAnimationFrame(record);
-    };
-    // From the click itself: Playwright may move the page a little to reach the link.
-    window.addEventListener("click", record, { capture: true, once: true });
-    Object.assign(window, { frames });
+  await scanBox(page).evaluate((box) => {
+    const places: number[] = [];
+    const note = () => places.push(window.scrollY);
+    // At the click itself: Playwright may move the page a little to reach the link.
+    window.addEventListener("click", note, { capture: true, once: true });
+    box.addEventListener("focus", note, { once: true });
+    Object.assign(window, { places });
   });
   await link.click();
-  const frames = () => page.evaluate(() => (window as unknown as { frames: Frame[] }).frames);
-  await expect.poll(async () => (await frames()).at(-1)?.y).toBe(0);
-  const [clicked, ...drawn] = await frames();
-  expect(clicked!.y, "the link is well down the page").toBeGreaterThan(1000);
-  const arrived = drawn.find(({ y }) => y === 0)!;
-  return drawn.some(({ y }) => y > 0 && y < clicked!.y) && arrived.at - clicked!.at >= 100;
+  await expect(scanBox(page)).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  const [clicked, focused] = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+  expect(clicked, "the link is well down the page").toBeGreaterThan(1000);
+  return focused! > clicked! / 2;
 }
 
 test.describe("with motion on", () => {
