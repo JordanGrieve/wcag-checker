@@ -68,7 +68,8 @@ const NOT_RIGHT: RuledRow[] = [
   },
   {
     title: "Browsers we haven’t tested",
-    detail: "Our tests run in Chromium, which Chrome and Edge are built on. We haven’t run them in Safari or Firefox.",
+    detail:
+      "Our tests run in Chromium, which Chrome and Edge are built on. Many of them also run in Firefox and in WebKit, which Safari is built on. We haven’t run them in Safari itself.",
   },
   {
     title: "Some things are read twice",
