@@ -323,12 +323,14 @@ const shape = (words: Locator) =>
 const NO_PILL = { backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" };
 
 test("which list a finding is in is plain words, with no pill round them", async ({ page }) => {
-  for (const [path, words] of [
-    ["/example/audit/#" + findingAnchor(audit.failed[0]!), /^Failed · level A+$/],
-    ["/example/structure/?tab=structure", "Needs a human"],
+  // Each in its own part of the page: the tab bar has a "Needs a human" too, which never had a pill.
+  for (const [path, part, words] of [
+    ["/example/audit/#" + findingAnchor(audit.failed[0]!), "section.detail", /^Failed · level A+$/],
+    ["/example/structure/?tab=structure", "#structure", "Needs a human"],
   ] as const) {
     await page.goto(path);
-    const state = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true }).first();
+    const state = page.locator(part).getByText(words, { exact: true }).first();
+    await expect(state, path).toBeVisible();
     expect(await shape(state), path).toEqual(NO_PILL);
   }
 });

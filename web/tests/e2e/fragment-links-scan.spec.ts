@@ -132,6 +132,8 @@ test("the landing page's last “Scan a page”, in a very short window: the sca
   // A 1280 by 1024 window at 400% zoom.
   await page.setViewportSize({ width: 320, height: 256 });
   await page.goto("/");
+  // Before that the browser's own jump shows the box too, with nothing of ours to test.
+  await started(page);
   const end = page.getByRole("region", { name: "See what a scan measures on your page" });
   await follow(end.getByRole("link", { name: "Scan a page" }));
   await expect(scanBox(page)).toBeFocused();
