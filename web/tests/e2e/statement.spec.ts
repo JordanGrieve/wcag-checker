@@ -35,7 +35,7 @@ test("names its target without claiming to meet it, and says what isn't right or
     "That is our target, not a claim that we meet all of it.",
   );
   const gaps = page.getByRole("region", { name: "What still isn’t right" });
-  for (const words of ["VoiceOver", "TalkBack", "Safari or Firefox", "independent audit", "Cloudflare", "Vercel"]) {
+  for (const words of ["VoiceOver", "TalkBack", "Safari itself", "independent audit", "Cloudflare", "Vercel"]) {
     await expect(gaps).toContainText(words);
   }
   expect(bannedWordsIn(await page.locator("article").innerText(), true)).toEqual([]);
