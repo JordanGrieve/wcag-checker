@@ -5,6 +5,7 @@
 // to the top of the page), and focus moves to its heading, because the link the keyboard was on
 // has gone with its view (2.4.3).
 import { expect, test } from "@playwright/test";
+import { started } from "../started";
 
 const CASES = [
   {
@@ -76,6 +77,8 @@ for (const c of CASES) {
 // in the tab's name, a list of the page's links has nothing else to tell them apart (January 2027).
 test("the overview's What to fix first opens that view in place, at its tab's own address", async ({ page }) => {
   await page.goto("/example/audit/");
+  // Before that, the browser follows the link itself, and loads the page again.
+  await started(page);
   await page.evaluate(() => Object.assign(window, { stayedOnThisPage: true }));
   const words = { name: "What to fix first", exact: true };
   const tab = page.getByRole("navigation", { name: "In this report" }).getByRole("link", words);

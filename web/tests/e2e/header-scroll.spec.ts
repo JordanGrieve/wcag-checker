@@ -110,8 +110,15 @@ test.describe("once the menu has been used", () => {
     expect(await top(page)).toBe(0);
   });
 
-  test("comes back when the button it hid with focus on is used, so the open menu can be shut", async ({ page }) => {
-    for (const use of ["a key", "a click from a screen reader or voice control"]) {
+  test("comes back when the button it hid with focus on is used, so the button is in sight", async ({ page }) => {
+    const click = () => menu(page).evaluate((button: HTMLButtonElement) => button.click());
+    for (const { use, act, opens } of [
+      { use: "Enter", act: () => page.keyboard.press("Enter"), opens: true },
+      { use: "a click from a screen reader or voice control", act: click, opens: true },
+      // A key that does nothing to the button still draws its focus ring, in some browsers
+      // (CodeRabbit on #178).
+      { use: "Escape", act: () => page.keyboard.press("Escape"), opens: false },
+    ]) {
       await open(page, "/example/");
       // The link to the page you are on, which hands focus to the button in every browser: Safari
       // gives a button that is clicked none.
@@ -120,9 +127,8 @@ test.describe("once the menu has been used", () => {
       await expect(menu(page)).toBeFocused();
       await wheelDown(page);
       await gone(page);
-      if (use === "a key") await page.keyboard.press("Enter");
-      else await menu(page).evaluate((button: HTMLButtonElement) => button.click());
-      await expect(menu(page), use).toHaveAttribute("aria-expanded", "true");
+      await act();
+      await expect(menu(page), use).toHaveAttribute("aria-expanded", String(opens));
       await expect.poll(() => top(page), use).toBe(0);
     }
   });

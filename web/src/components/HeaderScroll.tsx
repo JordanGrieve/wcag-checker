@@ -5,10 +5,11 @@
 // where the header sticks). It always shows at the top of the page, while the mobile menu is
 // open, and while a focus ring is drawn inside it. A ring, not just focus: using the menu with a
 // finger or a mouse leaves focus on its button with no ring, and the header then stayed over the
-// page for good (January 2027). Focus moving into it and a click in it (Enter and Space are
-// clicks too) each bring it back, so a control used while it was away is in sight, the open
-// menu's button most of all. It also keeps --header-now, the header's measured height, which the
-// page's scroll padding uses so a focused control is never left under it. Renders nothing.
+// page for good (January 2027). Focus moving into it, a key pressed in it (which can draw the
+// ring) and a click in it each bring it back, so a control used while it was away is in sight,
+// the open menu's button most of all. It also keeps --header-now, the header's measured height,
+// which the page's scroll padding uses so a focused control is never left under it. Renders
+// nothing.
 import { useEffect } from "react";
 
 /** How far (px) the page must move one way before the header follows: small jitters don't. */
@@ -23,7 +24,7 @@ export function headerHidden(previous: number, now: number, headerHeight: number
 }
 
 /** What happens in the header that brings it back. */
-const USED = ["focusin", "click"] as const;
+const USED = ["focusin", "keydown", "click"] as const;
 
 export function HeaderScroll() {
   useEffect(() => {
