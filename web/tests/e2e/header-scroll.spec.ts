@@ -64,6 +64,70 @@ test("comes back when focus moves into it", async ({ page }) => {
   await expect.poll(() => top(page)).toBe(0);
 });
 
+// The Menu button and the links behind it, on a phone. Using the menu leaves focus on its button,
+// and the header used to stay put for as long as anything in it had focus: once the menu had been
+// used, it covered the top of the phone's screen on the way down too (Jordan, January 2027).
+test.describe("once the menu has been used", () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  const menu = (page: Page) => page.getByRole("navigation", { name: "Site" }).getByRole("button", { name: "Menu" });
+  const gone = (page: Page) => expect.poll(() => bottom(page)).toBeLessThanOrEqual(0);
+
+  test("still hides on a scroll down and shows on a scroll up, when a finger or a mouse used it", async ({ page }) => {
+    await open(page, "/example/audit/");
+    await menu(page).click();
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "true");
+    await menu(page).click();
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "false");
+    await wheelDown(page);
+    await gone(page);
+    await page.mouse.wheel(0, -200);
+    await expect.poll(() => top(page)).toBe(0);
+  });
+
+  test("still hides on the page a link in it led to", async ({ page }) => {
+    await open(page, "/example/audit/");
+    await menu(page).click();
+    await page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Why not an overlay" }).click();
+    await expect(page).toHaveURL(/\/accessibility-overlays\/$/);
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "false");
+    await wheelDown(page);
+    await gone(page);
+  });
+
+  test("stays while the keyboard's focus is in it, so its ring is never slid out of sight (2.4.11)", async ({
+    page,
+  }) => {
+    await open(page, "/example/audit/");
+    await menu(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(menu(page)).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toBeFocused();
+    await wheelDown(page);
+    // Long enough for the header to have followed the scroll, had it been going to.
+    await page.waitForTimeout(200);
+    expect(await top(page)).toBe(0);
+  });
+
+  test("comes back when the button it hid with focus on is used, so the open menu can be shut", async ({ page }) => {
+    for (const use of ["a key", "a click from a screen reader or voice control"]) {
+      await open(page, "/example/");
+      // The link to the page you are on, which hands focus to the button in every browser: Safari
+      // gives a button that is clicked none.
+      await menu(page).click();
+      await page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Example report" }).click();
+      await expect(menu(page)).toBeFocused();
+      await wheelDown(page);
+      await gone(page);
+      if (use === "a key") await page.keyboard.press("Enter");
+      else await menu(page).evaluate((button: HTMLButtonElement) => button.click());
+      await expect(menu(page), use).toHaveAttribute("aria-expanded", "true");
+      await expect.poll(() => top(page), use).toBe(0);
+    }
+  });
+});
+
 test("leaves a control focused above the window clear of the header that comes back (2.4.11)", async ({ page }) => {
   for (const viewport of [
     { width: 1280, height: 800 },

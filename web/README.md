@@ -23,9 +23,10 @@ The site header (`components/SiteNav.tsx`) marks the link for the page you are o
 (`aria-current="page"`: bolder, in the accent, with a bar under it). It sticks to the top at
 every width, sliding away as the page scrolls down and back as soon as it scrolls up
 (`components/HeaderScroll.tsx`); it always shows at the top of the page, while the menu is open,
-and when focus is inside it. `scroll-padding-top` (from its measured height) keeps what a link
-or focus scrolls to clear of it (2.4.11, 2.4.12). On a window under 25rem tall it scrolls away
-with the page instead (`tests/e2e/header-scroll.spec.ts`).
+and while a focus ring is drawn inside it (using the menu by touch or mouse leaves focus on its
+button but no ring, so the header still slides away). `scroll-padding-top` (from its measured
+height) keeps what a link or focus scrolls to clear of it (2.4.11, 2.4.12). On a window under
+25rem tall it scrolls away with the page instead (`tests/e2e/header-scroll.spec.ts`).
 Below 48rem the links fold behind a "Menu" button (a disclosure with `aria-expanded` and `aria-controls`). Open, they fill the window, sliding in from the right (not with reduced motion: the site-wide rule turns transitions off, 2.3.3), and the page behind is inert and doesn't scroll. The button stays on top to close it; Escape closes it and puts focus back on the button, and choosing a link or widening the window closes it too. The slide starts only once the button is used, so nothing moves as a page loads. Until the page's JavaScript runs the links show as they are, so nothing is out of reach without it (`tests/e2e/menu.spec.ts`).
 
 ## Pages
