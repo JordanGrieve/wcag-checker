@@ -323,12 +323,14 @@ const shape = (words: Locator) =>
 const NO_PILL = { backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" };
 
 test("which list a finding is in is plain words, with no pill round them", async ({ page }) => {
-  for (const [path, words] of [
-    ["/example/audit/#" + findingAnchor(audit.failed[0]!), /^Failed · level A+$/],
-    ["/example/structure/?tab=structure", "Needs a human"],
+  // Each in its own part of the page: the tab bar has a "Needs a human" too, which never had a pill.
+  for (const [path, part, words] of [
+    ["/example/audit/#" + findingAnchor(audit.failed[0]!), "section.detail", /^Failed · level A+$/],
+    ["/example/structure/?tab=structure", "#structure", "Needs a human"],
   ] as const) {
     await page.goto(path);
-    const state = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true }).first();
+    const state = page.locator(part).getByText(words, { exact: true }).first();
+    await expect(state, path).toBeVisible();
     expect(await shape(state), path).toEqual(NO_PILL);
   }
 });
@@ -338,6 +340,27 @@ test("how a page was scanned is plain words too, with no pill round any of them"
   const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
   await expect(details).toHaveCount(5);
   for (const detail of await details.all()) expect(await shape(detail), await detail.innerText()).toEqual(NO_PILL);
+});
+
+test("the dots between them show where the browser drops content's alternative text", async ({ page }) => {
+  // Safari before 17.4 and Firefox before 128 drop a whole `content: … / ""` declaration. The
+  // stylesheet is served here without that one declaration, as they read it: the plain `content`
+  // before it must still draw the dot, or each detail runs into the next.
+  let removed = 0;
+  await page.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replace(/content:\s*" ·"\s*\/\s*""\s*;?/g, () => {
+      removed++;
+      return "";
+    });
+    await route.fulfill({ response, body: css });
+  });
+  await page.goto("/example/audit/");
+  const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
+  await expect(details).toHaveCount(5);
+  expect(removed).toBeGreaterThan(0);
+  const after = await details.evaluateAll((all) => all.map((detail) => getComputedStyle(detail, "::after").content));
+  expect(after).toEqual(['" ·"', '" ·"', '" ·"', '" ·"', "none"]);
 });
 
 // The tab bar's three layouts (ReportTabs.tsx, globals.css): a button and a list on a phone, five

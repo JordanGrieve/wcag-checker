@@ -77,9 +77,10 @@ function scanLink(within: Locator): Locator {
 }
 
 /**
- * Clicks one of them and waits until the page has stopped at its very top. Gives whether it was
- * ever drawn part-way there: in the middle half of the distance, as Firefox draws a jump in two
- * steps, the first close to where it ends.
+ * Clicks one of them and waits until the page is at its very top. Gives whether it glided there:
+ * whether the page had yet to leave when the browser put focus on the scan box, which it does as it
+ * starts the scroll. A jump is over by then. What is drawn on the way can't tell them apart:
+ * WebKit glides in a fifth of a second, and a busy machine may draw none of it (January 2027).
  */
 async function glidesToTheTop(page: Page, { width, reach }: (typeof SCAN_LINKS)[number]): Promise<boolean> {
   await page.setViewportSize({ width, height: 800 });
@@ -92,21 +93,20 @@ async function glidesToTheTop(page: Page, { width, reach }: (typeof SCAN_LINKS)[
   await expect(page.locator("html")).not.toHaveAttribute("data-header");
   const link = await reach(page);
   await link.scrollIntoViewIfNeeded();
-  const from = await page.evaluate(() => {
-    const drawn: number[] = [];
-    const record = () => {
-      drawn.push(window.scrollY);
-      requestAnimationFrame(record);
-    };
-    record();
-    Object.assign(window, { drawn });
-    return window.scrollY;
+  await scanBox(page).evaluate((box) => {
+    const places: number[] = [];
+    const note = () => places.push(window.scrollY);
+    // At the click itself: Playwright may move the page a little to reach the link.
+    window.addEventListener("click", note, { capture: true, once: true });
+    box.addEventListener("focus", note, { once: true });
+    Object.assign(window, { places });
   });
-  expect(from, "the link is well down the page").toBeGreaterThan(1000);
   await link.click();
+  await expect(scanBox(page)).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  const drawn = await page.evaluate(() => (window as unknown as { drawn: number[] }).drawn);
-  return drawn.some((y) => y > from * 0.25 && y < from * 0.75);
+  const [clicked, focused] = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+  expect(clicked, "the link is well down the page").toBeGreaterThan(1000);
+  return focused! > clicked! / 2;
 }
 
 test.describe("with motion on", () => {
@@ -114,7 +114,7 @@ test.describe("with motion on", () => {
 
   for (const link of SCAN_LINKS) {
     test(`on the landing page, ${link.name} scrolls smoothly up to the top, onto the scan box`, async ({ page }) => {
-      expect(await glidesToTheTop(page, link), "drawn part-way up").toBe(true);
+      expect(await glidesToTheTop(page, link), "glides").toBe(true);
       await expect(scanBox(page)).toBeFocused();
       await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
     });
@@ -123,7 +123,7 @@ test.describe("with motion on", () => {
 
 for (const link of SCAN_LINKS) {
   test(`on the landing page, ${link.name} jumps to the top with reduced motion (2.3.3)`, async ({ page }) => {
-    expect(await glidesToTheTop(page, link), "drawn part-way up").toBe(false);
+    expect(await glidesToTheTop(page, link), "glides").toBe(false);
     await expect(scanBox(page)).toBeFocused();
   });
 }
@@ -132,6 +132,8 @@ test("the landing page's last “Scan a page”, in a very short window: the sca
   // A 1280 by 1024 window at 400% zoom.
   await page.setViewportSize({ width: 320, height: 256 });
   await page.goto("/");
+  // Before that the browser's own jump shows the box too, with nothing of ours to test.
+  await started(page);
   const end = page.getByRole("region", { name: "See what a scan measures on your page" });
   await follow(end.getByRole("link", { name: "Scan a page" }));
   await expect(scanBox(page)).toBeFocused();

@@ -2016,7 +2016,9 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
 
 /* How the page was scanned: plain words with a dot between them, no shape round each (Jordan,
    January 2027). The dot ends a line that wraps rather than starting the next, and its empty
-   alternative keeps screen readers from reading it out: the list already parts them. */
+   alternative keeps screen readers from reading it out: the list already parts them. The first
+   content line is for browsers that don't know the "/" form, as for .scan-options li: with no dot
+   at all, one detail would run into the next. */
 .band-details {
   grid-area: details;
   list-style: "";
@@ -2030,6 +2032,7 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
 }
 
 .band-details li:not(:last-child)::after {
+  content: " ·";
   content: " ·" / "";
 }
 
