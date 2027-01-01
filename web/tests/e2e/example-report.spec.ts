@@ -78,7 +78,7 @@ test.describe("example report", () => {
   test("every control of the report can be reached and used from the keyboard", async ({ page }) => {
     await page.goto("/example/fix-groups/");
     await page.locator("#report-heading").focus();
-    // The header's buttons, the report's tabs (with their counts), the overview's controls in
+    // The header's buttons, the report's tabs, the overview's controls in
     // order, and the prompt for an agent; then the fix groups, once their tab is chosen.
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Copy link" })).toBeFocused();
@@ -87,10 +87,10 @@ test.describe("example report", () => {
     const nav = page.getByRole("navigation", { name: "In this report" });
     for (const name of [
       "Overview",
-      "What to fix first , 4",
-      "Failed , 15",
-      "Needs a human , 2",
-      "Not tested , 0",
+      "What to fix first",
+      "Failed",
+      "Needs a human",
+      "Not tested",
       "Page structure",
       "Keyboard",
       "Narrow screen",
@@ -115,7 +115,7 @@ test.describe("example report", () => {
 
     // Back up to the tabs: What to fix first with Enter, then its first group's members open with
     // Enter, and the next group's copy button.
-    await nav.getByRole("link", { name: "What to fix first , 4", exact: true }).focus();
+    await nav.getByRole("link", { name: "What to fix first", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\?tab=fix-first$/);
     await page.locator("details.members summary").first().focus();
@@ -275,16 +275,15 @@ test.describe("example report", () => {
     }
   });
 
-  test("has its own navigation with counts, and doesn't print", async ({ page }) => {
-    const audit = fixtureJson("audit");
+  test("has its own navigation, names only, and doesn't print", async ({ page }) => {
     await page.goto("/example/audit/");
     const nav = page.getByRole("navigation", { name: "In this report" });
     await expect(nav.getByRole("link")).toHaveText([
-      `Overview`,
-      `What to fix first, ${audit.fixGroups.length}`,
-      `Failed, ${audit.failed.length}`,
-      `Needs a human, ${audit.needsHuman.length + (audit.structure?.needsHuman.length ?? 0)}`,
-      `Not tested, ${audit.notTested.length}`,
+      "Overview",
+      "What to fix first",
+      "Failed",
+      "Needs a human",
+      "Not tested",
       "Page structure",
       "Keyboard",
       "Narrow screen",

@@ -2,7 +2,7 @@
 // tab, the band the same on every tab, the sticky tabs leaving focus in sight, on the
 // built example reports with the engine's real reports. Reports changed by
 // hand (no screenshot, a long address, nothing failed) are in report-variants.spec.ts.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { findingAnchor, findingKey } from "../../src/lib/finding-key";
 import { fixtureJson } from "../fixtures";
 
@@ -61,7 +61,7 @@ test.describe("header band", () => {
     const first = (await band(page).boundingBox())!;
 
     const same = async (where: string) => {
-      await expect(band(page).locator(".band-pills"), where).toBeVisible();
+      await expect(band(page).locator(".band-details"), where).toBeVisible();
       await expect(band(page).locator(".band-source"), where).toBeVisible();
       await expect(band(page).locator(".report-notice"), where).toBeVisible();
       await expect(band(page).locator(".band-shot .shot-bar"), where).toBeVisible();
@@ -314,6 +314,55 @@ test.describe("tabs", () => {
   });
 });
 
+/** What would make words look like a pill. */
+const shape = (words: Locator) =>
+  words.evaluate((el) => {
+    const { backgroundColor, borderRadius, padding } = getComputedStyle(el);
+    return { backgroundColor, borderRadius, padding };
+  });
+const NO_PILL = { backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" };
+
+test("which list a finding is in is plain words, with no pill round them", async ({ page }) => {
+  // Each in its own part of the page: the tab bar has a "Needs a human" too, which never had a pill.
+  for (const [path, part, words] of [
+    ["/example/audit/#" + findingAnchor(audit.failed[0]!), "section.detail", /^Failed · level A+$/],
+    ["/example/structure/?tab=structure", "#structure", "Needs a human"],
+  ] as const) {
+    await page.goto(path);
+    const state = page.locator(part).getByText(words, { exact: true }).first();
+    await expect(state, path).toBeVisible();
+    expect(await shape(state), path).toEqual(NO_PILL);
+  }
+});
+
+test("how a page was scanned is plain words too, with no pill round any of them", async ({ page }) => {
+  await page.goto("/example/audit/");
+  const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
+  await expect(details).toHaveCount(5);
+  for (const detail of await details.all()) expect(await shape(detail), await detail.innerText()).toEqual(NO_PILL);
+});
+
+test("the dots between them show where the browser drops content's alternative text", async ({ page }) => {
+  // Safari before 17.4 and Firefox before 128 drop a whole `content: … / ""` declaration. The
+  // stylesheet is served here without that one declaration, as they read it: the plain `content`
+  // before it must still draw the dot, or each detail runs into the next.
+  let removed = 0;
+  await page.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replace(/content:\s*" ·"\s*\/\s*""\s*;?/g, () => {
+      removed++;
+      return "";
+    });
+    await route.fulfill({ response, body: css });
+  });
+  await page.goto("/example/audit/");
+  const details = band(page).getByRole("list", { name: "How it was scanned" }).getByRole("listitem");
+  await expect(details).toHaveCount(5);
+  expect(removed).toBeGreaterThan(0);
+  const after = await details.evaluateAll((all) => all.map((detail) => getComputedStyle(detail, "::after").content));
+  expect(after).toEqual(['" ·"', '" ·"', '" ·"', '" ·"', "none"]);
+});
+
 // The tab bar's three layouts (ReportTabs.tsx, globals.css): a button and a list on a phone, five
 // links and a More button on a tablet, all nine links from 80rem. One set of links; CSS chooses.
 test.describe("tab bar layouts", () => {
@@ -374,7 +423,7 @@ test.describe("tab bar layouts", () => {
       const moved = (await page.evaluate(() => window.scrollY)) - scrolled;
       expect(after.y + moved).toBeCloseTo(before.y, 0);
 
-      // One per row, below the bar, the counts lined up on the right.
+      // One per row, below the bar.
       const boxes = await nav(page)
         .getByRole("link")
         .evaluateAll((all) => all.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
@@ -383,16 +432,39 @@ test.describe("tab bar layouts", () => {
         expect(box.top, ALL[i]).toBeGreaterThanOrEqual((i === 0 ? bottom : boxes[i - 1]!.bottom) - 1);
         expect(box.height, ALL[i]).toBeGreaterThanOrEqual(52);
       }
-      const counts = await nav(page)
-        .locator(".report-tab-count:visible")
-        .evaluateAll((all) =>
-          all.filter((c) => c.closest("a") !== null).map((c) => Math.round(c.getBoundingClientRect().right)),
-        );
-      expect(counts).toHaveLength(4);
-      expect(new Set(counts).size).toBe(1);
       await expectNoSidewaysScroll(page, width);
     });
   }
+
+  // With the bar near the bottom of the window there was room under it for part of a link, or none,
+  // and the page scrolled up to 94px too little: the list opened cut off, and scrolled, in a
+  // window with room for all of it (January 2027).
+  test("on a phone, the whole list shows wherever the bar was, in a window with room for it", async ({ page }) => {
+    await open(page, 390, 844);
+    const button = sections(page);
+    const end = await bar(page).evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+    // How far up the window the bar ends: its last pixel out of sight, at the edge, and then
+    // less and less than a link's height clear of it, a link clear, and with plenty of room.
+    for (const clear of [-20, 0, 12, 40, 60, 200]) {
+      await page.evaluate((y) => window.scrollTo(0, y), end - 844 + clear);
+      const before = await page.evaluate(() => window.scrollY);
+      await button.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      const list = page.locator("#report-tabs-panel");
+      const look = () =>
+        list.evaluate((el) => ({
+          hidden: el.scrollHeight - el.clientHeight,
+          below: Math.max(0, Math.round(el.getBoundingClientRect().bottom - window.innerHeight)),
+        }));
+      await expect.poll(look, `${clear}px clear`).toEqual({ hidden: 0, below: 0 });
+      // It scrolled only as far as the list needed, so what was being read stays near.
+      const spare = await list.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+      const moved = (await page.evaluate(() => window.scrollY)) - before;
+      if (moved > 0) expect(spare, `${clear}px clear`).toBeLessThanOrEqual(2);
+      await button.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+    }
+  });
 
   for (const width of [768, 1024, 1279]) {
     test(`a tablet (${width}px): five links and More, which opens the page checks`, async ({ page }) => {
@@ -513,7 +585,7 @@ test.describe("tab bar layouts", () => {
     await expect(page).toHaveURL(/\?tab=failed$/);
     await expect(sections(page)).toBeFocused();
     await expect(sections(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(sections(page)).toHaveAccessibleName(/^Showing Failed ?, 7 Sections$/);
+    await expect(sections(page)).toHaveAccessibleName("Showing Failed Sections");
     expect(await showing(page)).toEqual([]);
     await expect(page.locator("#panel-failed")).toBeVisible();
   });

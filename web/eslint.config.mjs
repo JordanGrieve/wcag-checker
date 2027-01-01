@@ -33,10 +33,10 @@ const a11yStrict = {
 // The classes the shared components draw (STANDARDS.md, "Components: reuse before writing"): a
 // button, a card or a tag written by hand skips the component, so its props, its native element
 // and its fixes stop reaching that copy. They are refused as a word of a className, in a string or
-// a template, anywhere but the component that owns them. The old names (pill, state-tag,
-// level-box, rule-tile) are refused too, so they don't come back.
+// a template, anywhere but the component that owns them. The old names (pill, level-box,
+// rule-tile) are refused too, so they don't come back.
 const OWNED_CLASS =
-  "/(^|\\s)(button|button-primary|button-small|button-large|card|tag|tag-[a-z-]+|state-tag|pill|level-box|rule-tile)(\\s|$)/";
+  "/(^|\\s)(button|button-primary|button-small|button-large|card|tag|state-tag|state-tag-failed|pill|level-box|rule-tile)(\\s|$)/";
 // A colour written in markup (fill="#3730a3") skips tokens.css, where every colour of the site is
 // (STANDARDS.md, "CSS: tokens only"): draw it from CSS on a token, or with currentColor.
 const HEX_COLOUR = "/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i";
@@ -55,12 +55,12 @@ const ownedClasses = {
       {
         selector: `JSXAttribute[name.name="className"] Literal[value=${OWNED_CLASS}]`,
         message:
-          "Use the component that owns this class (Button, ButtonLink, Card, Tag, StateTag, LevelTag in src/components/ui/).",
+          "Use the component that owns this class (Button, ButtonLink, Card, StateTag, LevelTag in src/components/ui/).",
       },
       {
         selector: `JSXAttribute[name.name="className"] TemplateElement[value.raw=${OWNED_CLASS}]`,
         message:
-          "Use the component that owns this class (Button, ButtonLink, Card, Tag, StateTag, LevelTag in src/components/ui/).",
+          "Use the component that owns this class (Button, ButtonLink, Card, StateTag, LevelTag in src/components/ui/).",
       },
     ],
   },
