@@ -10,7 +10,7 @@
 // (screen-hidden), so printing always gives the whole report, every tab one after another, and
 // never a detail on its own.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { NO_FILTERS, findByAnchor, tabCounts, type Probe } from "@/lib/findings";
+import { NO_FILTERS, findByAnchor, type Probe } from "@/lib/findings";
 import { printMarginCss } from "@/lib/print";
 import type { Report } from "@/lib/report";
 import { TAB_HEADINGS, isFindingsTab, tabForFragment, type ReportTab, type ViewState } from "@/lib/url-state";
@@ -218,13 +218,6 @@ function LoadedReport({
   const findingsOf = (list: "failed" | "needs-human", probe: Probe) =>
     viewTarget({ ...view, tab: list, filters: { ...NO_FILTERS, probe } });
 
-  const totals = tabCounts(report, NO_FILTERS);
-  const counts: Partial<Record<ReportTab, number>> = {
-    "fix-first": report.fixGroups.length,
-    failed: totals.failed.total,
-    "needs-human": totals["needs-human"].total,
-    "not-tested": totals["not-tested"].total,
-  };
   const fixGroups = fixGroupsOf(report);
   const shownOnScreen = (name: ReportTab) => (tab === name ? "report-view" : "report-view screen-hidden");
 
@@ -243,12 +236,7 @@ function LoadedReport({
           actions={actions}
         />
       )}
-      <ReportTabs
-        current={tab}
-        counts={counts}
-        hrefFor={(name) => hrefFor({ ...view, tab: name })}
-        onSelect={selectTab}
-      />
+      <ReportTabs current={tab} hrefFor={(name) => hrefFor({ ...view, tab: name })} onSelect={selectTab} />
       <p role="status" className="visually-hidden">
         {announced}
       </p>

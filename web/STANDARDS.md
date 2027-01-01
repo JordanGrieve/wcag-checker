@@ -114,8 +114,7 @@ The small primitives are in `src/components/ui/`:
 | `SiteLink` | A link: `next/link` for a page of this site, a plain `<a>` for a place on a page (`#…`, `/#…`) or another site, so following it moves focus to the place |
 | `Card` | A white card, as the element that means it (`as` section, div, aside, article, ol, ul, li) |
 | `Pause` | A breath between two pieces of text drawn apart, for screen readers, which would run them together |
-| `Tag` | A few words in a small shape: `tone` accent, quiet or outline, `size` small or large (not "badge": the wording check refuses the word) |
-| `StateTag`, `LevelTag` | Which list a finding is in ("Failed", "Needs a human"); a WCAG level in a box, with "Level" for screen readers |
+| `StateTag`, `LevelTag` | Which list a finding is in ("Failed", "Needs a human"), as plain words with no shape round them; a WCAG level in a box, with "Level" for screen readers (`ui/Tag.tsx`; not "badge": the wording check refuses the word) |
 | `Bar` | One count as a fill against the largest |
 | `FilterChoice`, `LevelFilter` | A filter as a row of buttons, one pressed; the WCAG level filter |
 | `ClearFilters` | "Clear the filters", always in the row, switched off with `aria-disabled` when there is nothing to clear |
@@ -145,8 +144,8 @@ And beside them in `src/components/`, the report's own pieces:
 | `AgentPrompt` | The report as a Markdown prompt for a coding agent, to download or copy (`lib/agent-prompt.ts`) |
 
 Checked by ESLint (`eslint.config.mjs`, `no-restricted-syntax`): a className that writes
-`button`, `button-primary`, `button-small`, `button-large`, `card`, `tag` or `tag-…` (or the
-old `pill`, `state-tag`, `level-box`, `rule-tile`), in a string or a template, fails anywhere
+`button`, `button-primary`, `button-small`, `button-large`, `card`, `tag`, `state-tag` (or the
+old `pill`, `level-box`, `rule-tile`), in a string or a template, fails anywhere
 but the component that owns it (`ui/Button.tsx`, `ui/Card.tsx`, `ui/Tag.tsx`). The rest is
 checked in review (the `code-review-and-quality` and `vercel-composition-patterns` skills).
 

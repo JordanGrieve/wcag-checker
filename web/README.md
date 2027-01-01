@@ -6,7 +6,7 @@ bundled examples. Styled in design direction A
 on the design tokens in `src/app/tokens.css` (CSS custom properties: colours with their
 contrast ratios noted, type scale, spacing, radius, shadows, layers; Stylelint refuses raw
 values anywhere else, see [STANDARDS.md](STANDARDS.md)), and a small component library: the
-primitives in `src/components/ui/` (`Button` and `ButtonLink`, `SiteLink`, `Card`, `Tag` with `StateTag` and
+primitives in `src/components/ui/` (`Button` and `ButtonLink`, `SiteLink`, `Card`, `StateTag` and
 `LevelTag`, `Bar`, `FilterChoice`, `LevelFilter` and `ClearFilters`, `Unavailable`, `PageHeader`), which alone write the button,
 card and tag classes (ESLint refuses them anywhere else), and the report's own pieces beside them
 (STANDARDS.md, "Components: reuse before writing", lists each). Plain CSS, no UI framework.
@@ -282,7 +282,7 @@ For the chosen page:
   screenshot has no frame and the text takes the width. The band is the same on every tab and
   with a finding open, so changing tab never moves the page under it.
 - **Tabs** (`components/ReportTabs.tsx`): Overview, What to fix first, Failed, Needs a human,
-  Not tested, Page structure, Keyboard, Narrow screen and Coverage, with counts as plain numbers,
+  Not tested, Page structure, Keyboard, Narrow screen and Coverage, names only (the overview has the counts),
   on a black bar across the window. Links in a navigation landmark ("In this report"), the one
   showing marked `aria-current="page"` (bolder, and cut out of the bar in the page's own colour);
   each works as any link (a new tab too), and a plain click shows the view in place. CSS alone
@@ -421,7 +421,7 @@ src/components/     ScanBox (the landing page's URL box), ScanPage (/scan/ and /
                     FixFirst (what to fix first),
                     EvidenceList (a check's elements, finding links, count links),
                     ScreenshotMap (a screenshot with elements outlined), FixSamples,
-                    ui/ (Button, ButtonLink, SiteLink, Card, Tag, Bar, FilterSelect (the filter rows), Unavailable,
+                    ui/ (Button, ButtonLink, SiteLink, Card, Tag (StateTag, LevelTag), Bar, FilterSelect (the filter rows), Unavailable,
                     PageHeader),
                     ExampleReport (an example page), Findings (the three lists),
                     FindingDetail, Coverage, Swatch, Crop, CopyButton, useAddress (the URL as state)

@@ -138,6 +138,17 @@ test("the landing page's last “Scan a page”, in a very short window: the sca
   await expect(scanBox(page)).toBeInViewport({ ratio: 1 });
 });
 
+test("the narrow menu's “Scan a page” is as wide as the links above it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await started(page);
+  await site(page).getByRole("button", { name: "Menu" }).click();
+  const box = async (name: string) => (await site(page).getByRole("link", { name }).boundingBox())!;
+  const above = await box("Why not an overlay");
+  const button = await box("Scan a page");
+  expect([button.x, button.width]).toEqual([above.x, above.width]);
+});
+
 test("the overlays page's “Scan a page”, from another page", async ({ page }) => {
   await page.goto("/accessibility-overlays/");
   await follow(page.getByRole("main").getByRole("link", { name: "Scan a page" }));

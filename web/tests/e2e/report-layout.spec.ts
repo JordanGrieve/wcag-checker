@@ -314,6 +314,21 @@ test.describe("tabs", () => {
   });
 });
 
+test("which list a finding is in is plain words, with no pill round them", async ({ page }) => {
+  for (const [path, words] of [
+    ["/example/audit/#" + findingAnchor(audit.failed[0]!), /^Failed · level A+$/],
+    ["/example/structure/?tab=structure", "Needs a human"],
+  ] as const) {
+    await page.goto(path);
+    const state = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true }).first();
+    const look = await state.evaluate((el) => {
+      const { backgroundColor, borderRadius, padding } = getComputedStyle(el);
+      return { backgroundColor, borderRadius, padding };
+    });
+    expect(look, path).toEqual({ backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px", padding: "0px" });
+  }
+});
+
 // The tab bar's three layouts (ReportTabs.tsx, globals.css): a button and a list on a phone, five
 // links and a More button on a tablet, all nine links from 80rem. One set of links; CSS chooses.
 test.describe("tab bar layouts", () => {
@@ -374,7 +389,7 @@ test.describe("tab bar layouts", () => {
       const moved = (await page.evaluate(() => window.scrollY)) - scrolled;
       expect(after.y + moved).toBeCloseTo(before.y, 0);
 
-      // One per row, below the bar, the counts lined up on the right.
+      // One per row, below the bar.
       const boxes = await nav(page)
         .getByRole("link")
         .evaluateAll((all) => all.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
@@ -383,13 +398,6 @@ test.describe("tab bar layouts", () => {
         expect(box.top, ALL[i]).toBeGreaterThanOrEqual((i === 0 ? bottom : boxes[i - 1]!.bottom) - 1);
         expect(box.height, ALL[i]).toBeGreaterThanOrEqual(52);
       }
-      const counts = await nav(page)
-        .locator(".report-tab-count:visible")
-        .evaluateAll((all) =>
-          all.filter((c) => c.closest("a") !== null).map((c) => Math.round(c.getBoundingClientRect().right)),
-        );
-      expect(counts).toHaveLength(4);
-      expect(new Set(counts).size).toBe(1);
       await expectNoSidewaysScroll(page, width);
     });
   }
@@ -513,7 +521,7 @@ test.describe("tab bar layouts", () => {
     await expect(page).toHaveURL(/\?tab=failed$/);
     await expect(sections(page)).toBeFocused();
     await expect(sections(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(sections(page)).toHaveAccessibleName(/^Showing Failed ?, 7 Sections$/);
+    await expect(sections(page)).toHaveAccessibleName("Showing Failed Sections");
     expect(await showing(page)).toEqual([]);
     await expect(page.locator("#panel-failed")).toBeVisible();
   });

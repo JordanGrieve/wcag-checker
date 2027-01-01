@@ -176,8 +176,6 @@ test.describe("filters", () => {
     for (const finding of images) await expect(row(page, finding)).toBeVisible();
     const label = report.axe!.failed.find((f) => f.rule === "label")!;
     await expect(row(page, label)).toBeHidden();
-    // The tabs keep the report's totals; the line above says how many show.
-    await expect(tabs(page).getByRole("link", { name: /^Failed/ })).toHaveText("Failed, 5");
 
     // The button goes with the filters, so focus moves to the list's heading.
     await page.getByRole("button", { name: "Show every finding" }).click();

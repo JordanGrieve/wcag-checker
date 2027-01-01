@@ -430,9 +430,8 @@ details[open] > summary::before,
   margin-bottom: 0;
 }
 
-/* Tags (components/ui/Tag.tsx): a number or a few words in a small shape. The size is the
-   shape, the tone the colours; the words always say it, and a count is never a grade. */
-.tag-small {
+/* A WCAG level in a small box (components/ui/Tag.tsx, LevelTag). */
+.tag {
   display: inline-block;
   padding: 0 0.45em;
   border-radius: var(--radius-sm);
@@ -441,30 +440,21 @@ details[open] > summary::before,
   line-height: var(--leading);
   vertical-align: 0.1em;
   white-space: nowrap;
-}
-
-.tag-large {
-  display: inline-block;
-  margin: 0;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-}
-
-.tag-accent {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.tag-quiet {
-  background: var(--color-sunken);
-}
-
-.tag-outline {
   background: var(--color-surface);
   color: var(--color-text);
   border: var(--border-thin) solid var(--color-text);
+}
+
+/* Which list a finding is in (StateTag): plain words, no shape round them (Jordan, January 2027). */
+.state-tag {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-muted);
+}
+
+.state-tag-failed {
+  color: var(--color-accent);
 }
 
 /* Page header: heading and facts on the left, actions on the right, wrapping when narrow. */
@@ -894,6 +884,7 @@ input[type="url"] {
   }
 
   :root[data-js] .site-nav-wrap .site-nav-cta .button {
+    width: 100%;
     min-height: var(--row-menu);
     font-size: var(--text-lg);
   }
@@ -2236,11 +2227,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
   outline-color: var(--color-focus);
 }
 
-.report-tab-count {
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-}
-
 /* The current tab's label is heavier, so wider. Each label reserves its heavy width up front with
    a hidden, zero-height copy in the same grid column, so choosing a tab moves no other tab (no
    layout shift). Generated content that is visibility: hidden isn't read out. */
@@ -2346,10 +2332,6 @@ body:has(.band-call, .agent-prompt, .scan-band) .site-footer {
 
   .report-tab {
     padding-inline: var(--space-5);
-  }
-
-  .report-tabs-list .report-tab-count {
-    margin-left: auto;
   }
 
   :root[data-js] .report-tabs-sections {
