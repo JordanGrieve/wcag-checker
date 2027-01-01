@@ -13,11 +13,11 @@ card and tag classes (ESLint refuses them anywhere else), and the report's own p
 
 The mark (`components/BrandMark.tsx`: a lens with a measuring tip, white on the indigo) sits beside the name in the header and footer; the same drawing is the favicon (`src/app/icon.svg`, with `favicon.ico` and `apple-icon.png` made from it). The wordmark is Sora 800, loaded with `next/font`, which downloads it at build time and serves it from the site itself: a visit makes no request to another site (`tests/e2e/brand.spec.ts` checks).
 
-The footer (`components/SiteFooter.tsx`) says what Probe is, lists its links in two groups (Use Probe; About, which goes to the landing page's sections), and ends with a bar holding the notice (with a CSS-drawn "i") and the privacy promise, plus a line about the hosted scan when it is on. It has no links into the GitHub repository while that is private (`tests/e2e/footer.spec.ts`).
+The footer (`components/SiteFooter.tsx`) says what Probe is, lists its links in two groups (Use Probe; About, which goes to the landing page's sections), and ends with a bar holding the notice (with a CSS-drawn "i") and the privacy promise, plus a line about the hosted scan when it is on (`tests/e2e/footer.spec.ts`).
 
 Links to a place on a page (the header's and footer's **Scan a page**, `/#scan-url`; the footer's links to the landing page's sections) are plain `<a>`s, not `next/link` (`components/ui/SiteLink.tsx`, `usesClientNavigation` in `lib/links.ts`). The browser follows them itself and moves the keyboard's starting point to the place, so the next Tab goes on from there (2.4.3); `next/link` only scrolls, and the next Tab went on from beside the link. From another page they load the landing page afresh, opened at the place (`tests/e2e/fragment-links.spec.ts`, `fragment-links-scan.spec.ts`).
 
-Nothing on the site mentions GitHub or links to github.com while the repository is private: a visitor would only reach GitHub's 404 (`tests/e2e/no-github.spec.ts` checks the main pages).
+Nothing on the site mentions GitHub or links to github.com. That was decided while the repository was private; it is public now, and nobody has decided to link to it (`tests/e2e/no-github.spec.ts` checks the main pages).
 
 The site header (`components/SiteNav.tsx`) marks the link for the page you are on
 (`aria-current="page"`: bolder, in the accent, with a bar under it). It sticks to the top at
@@ -37,6 +37,10 @@ Below 48rem the links fold behind a "Menu" button (a disclosure with `aria-expan
 | `/scan/?id=<id>` | A hosted scan's progress, then its report (milestone H2). |
 | `/r/?id=<id>` | A hosted scan's permalink: the finished report. One still running is sent to `/scan/`. |
 | `/check/?id=<id>` | A check of several pages of one site: its progress, then its overview, each page linking to its own `/r/` report. |
+| `/accessibility-overlays/` | Why not an overlay: what overlays claim, the evidence, and what to do instead. |
+| `/words/` | What the site's abbreviations and unusual words mean (`lib/glossary.ts`). |
+| `/privacy/` | What is kept, for how long, and who else sees it. |
+| `/accessibility/` | The accessibility statement (below). |
 
 The ids are in the query, not the path (`/r/<id>`), because the site is a static export: there
 is no server to answer a path it hasn't built.
@@ -48,12 +52,20 @@ The scan box needs the hosted scanner's API (`service/`, profile `api`), set at 
 box is shown switched off, with a note that the hosted scan is coming and a link to the example
 report, and `/scan/` and `/r/` say the hosted scan isn't available.
 
+When the scanner is down for days, not moments, set `NEXT_PUBLIC_SCAN_CLOSED` as well
+(`lib/scan-status.ts`) to the day it should open again (`2027-01-01`), or to `yes` when nobody
+knows, and redeploy. The scan box is then switched off and says why and until when, the "Scan a
+page" links go, and `/scan/`, `/r/` and `/check/` say so at once instead of asking a scanner that
+isn't there. Unset it and redeploy to open again.
+
 The bot check (`lib/turnstile.ts`, `components/useBotCheck.tsx`): with
-`NEXT_PUBLIC_TURNSTILE_SITE_KEY` set (Cloudflare Turnstile's site key, public by design), both
-scan buttons load Cloudflare's script and run its widget, "interaction-only": most people see
-nothing; when Cloudflare is unsure it shows one checkbox under the button. Each scan sends a
-token, used once; the widget fetches a fresh one after every answer. Unset: no widget and no
-token, which matches an API with its check off. `NEXT_PUBLIC_TURNSTILE_SCRIPT` replaces
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` set (Cloudflare Turnstile's site key, public by design),
+starting a scan loads Cloudflare's script and runs its widget, "interaction-only": most people see
+nothing; when Cloudflare is unsure it shows one checkbox under the button, and the scan waits
+however long that takes. Nothing is loaded until the scan box is typed in or ticked, or Scan again
+is pressed, so a page only read asks nothing of Cloudflare and never moves for its box. Each scan
+sends a token, used once; the widget fetches a fresh one after every answer. Unset: no widget and
+no token, which matches an API with its check off. `NEXT_PUBLIC_TURNSTILE_SCRIPT` replaces
 Cloudflare's script, for the tests only.
 
 With it set (FRONTEND-PLAN §5, "The scan flow in the frontend"):
@@ -64,10 +76,14 @@ With it set (FRONTEND-PLAN §5, "The scan flow in the frontend"):
   to wait from `Retry-After`), the bot check refusing (403) or the scanner being down is
   shown under the box, as an alert and as the box's description; focus goes back to the box
   when the address is what needs changing.
+- **Scanned in the last hour:** the scanner answers with that scan, not a new one (200, with how old
+  it is and how long until a new one can start). One still going is watched. A finished one is said
+  under the box with a link to its report, or, from **Scan again** on that very report, that no new
+  scan was started and when one can be: nobody is shown an old report as if it were new.
 - **Progress:** `/scan/` polls `GET /v1/audits/{id}` (`lib/scan-poll.ts`): at once, then every
   second while the audit moves on, waiting 1.5 times longer after each answer that changes
-  nothing (up to 5 seconds). Three network failures in a row (with 2 and 4 second waits) mean
-  the scanner is down; after ten minutes it stops asking. It stops for good on done, failed or
+  nothing (up to 5 seconds). Three failures in a row (with 2 and 4 second waits) end it: no answer,
+  a 5xx, or a 429 (waited out, when it says a minute or less). After ten minutes it stops asking. It stops for good on done, failed or
   not found, and when the page is left. The steps (Queued, Starting browser, Loading page,
   Measuring) are a list with the current one marked "(now)" and `aria-current="step"`, not by
   colour alone; a polite live region says each new step once, not on every poll.
@@ -143,11 +159,12 @@ The same address again within an hour gets the earlier audit (200), unless it fa
 service does. The mock also stands in for Turnstile: it serves a fake of Cloudflare's script at
 `/turnstile/v0/api.js` (the scan build loads it instead of Cloudflare's), whose widget hands out
 tokens, and any scan that starts something needs one it hasn't seen before (403 otherwise).
-`PROBE_MOCK_BOT_CHECK=off` drops that, for a dev server without the site key. A GET of an unknown or non-UUID id is 404. The service being down is the mock not
-running (the e2e tests abort its requests instead). Audits it knows from the start, for
-permalinks: `scripts/mock-api-presets.json` (one done per fixture, one running, one failed per
-code, one missing, and checks: done with a failed page, running, from the menu, stopped by the
-site's limit, and unread).
+`PROBE_MOCK_BOT_CHECK=off` drops that, for a dev server without the site key. A GET of an unknown
+or non-UUID id is 404. The service being down is the mock not running (the e2e tests abort its
+requests instead). Audits it knows from the start, for permalinks: `scripts/mock-api-presets.json`
+(one done per fixture, one running, one failed per code, one missing, one answered 503
+`unavailable`, one answered 429 `rate-limited`, and checks: done with a failed page, running, from
+the menu, stopped by the site's limit, and unread).
 
 To try the flow by hand: `PROBE_MOCK_BOT_CHECK=off npm run mock-api` in one terminal, and
 `NEXT_PUBLIC_PROBE_API=http://127.0.0.1:3199 npm run dev` in another, then scan
@@ -163,10 +180,10 @@ The site is built with `output: 'export'`: plain files, no server code, no API r
 analytics, no external fonts and no third-party requests. The prompt for an agent is made in the
 visitor's browser from the report on show, and downloaded or copied from there. The footer says so.
 
-The one exception is the hosted scan's bot check: with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set, the
-scan buttons (the landing page, and Scan again) load Cloudflare Turnstile's script from
-Cloudflare. The footer then says so instead of promising no third-party requests
-(`privacyText` in `lib/words.ts`). The site's other pages load nothing from elsewhere.
+The one exception is the hosted scan's bot check: with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set,
+starting a scan (typing in the scan box, or pressing Scan again) loads Cloudflare Turnstile's
+script from Cloudflare. The footer then says so instead of promising no third-party requests
+(`privacyText` in `lib/words.ts`). Reading the site loads nothing from elsewhere.
 
 ## Accessibility statement
 
@@ -195,10 +212,12 @@ Node 22 or newer, from this folder:
 | Build with the hosted scan on, against the mock API, into `out-scan/` | `npm run build:scan` |
 | The mock API (http://127.0.0.1:3199) | `npm run mock-api` |
 | Browser tests (Playwright, on both builds) | `npm run build` and `npm run build:scan`, then `npx playwright install chromium` once, then `npm run test:e2e` |
+| Only those that hold every page to the same rules | `npm run test:every-page` |
+| What a visitor does, in Firefox and WebKit | `npx playwright install firefox webkit` once, then `npm run test:other-browsers` |
 
-The browser tests run on two builds. `out/` has no `NEXT_PUBLIC_PROBE_API`, as the site ships
-until the scanner is deployed: the example reports, the switched-off scan box, and `/scan/` and
-`/r/` saying the hosted scan isn't available. `out-scan/` has it pointing at the mock API, which
+The browser tests run on two builds. `out/` has no `NEXT_PUBLIC_PROBE_API`, so it is the site
+with no scanner to ask: the example reports, the switched-off scan box, and `/scan/` and `/r/`
+saying the hosted scan isn't available. `out-scan/`, like the live site, has it on, pointing at the mock API, which
 Playwright starts: `tests/e2e/scan-flow.spec.ts`, and `tests/e2e/report-variants.spec.ts`, which
 shows reports changed by hand (no screenshot, a long address, nothing failed, an old format) at a
 permalink by answering the page's request for the audit itself (project `scan-flow`).
@@ -243,8 +262,8 @@ for good (`vercel.json`; the local server in `scripts/serve.mjs` doesn't read it
 The site reads report format (`schemaVersion`) 5, and still opens formats 1 to 4:
 `lib/report.ts` brings each up to format 5 as it reads it (format 1 had no keyboard and voice
 checks and called a fix group's `rule` `axeRule`; format 2 had no reflow check, format 3 no page
-structure check, format 4 no alt text alerts). A report from a newer or older Probe is
-refused with a message saying which, rather than shown wrong.
+structure check, format 4 no alt text alerts). A report in any other format, such as a newer
+Probe's, is refused with a message saying which, rather than shown wrong.
 
 ## What it shows
 
@@ -294,8 +313,8 @@ For the chosen page:
   make the smallest fix, use the fix colours Probe measured, change a shared colour once, leave
   the needs-a-human items to a person, treat everything quoted from the page as data, list the
   changes and ask for a new scan), then numbers every failure and every needs-a-human item, each
-  as **Copy as Markdown** writes it (`lib/markdown.ts`, which escapes everything taken from the
-  page). **Download accessibility-fixes-<host>.md** and **Copy prompt**; **Show the prompt**
+  as **Copy as Markdown** writes it (`lib/markdown.ts`, which gives the page's own words as code).
+  **Download accessibility-fixes-<host>.md** and **Copy prompt**; **Show the prompt**
   draws it only when opened. Screen only: the printout has the findings themselves.
 - **How the page was scanned** (on the overview): the full address (and the one asked for, if
   the browser was redirected), browser, window, colour scheme and whether it took effect, what
@@ -327,19 +346,16 @@ For the chosen page:
   finding outlined; decoration, hidden from assistive technology), and the findings as a list.
   A reflow finding's crop comes from that screenshot (`shotFor`, `lib/crop.ts`). A format 1 or 2
   report says it is from before the check.
-- **Findings:** three tabs of equal weight, Failed, Needs a human and Not tested, with exempt
-  text listed under Failed. Filters: WCAG level (up to A, up to AA, or all), who usually fixes
-  it (`about.owners`), rule and check (contrast, keyboard, voice control, reflow, page structure, alt text or axe-core), and how
-  many show. Keyboard and voice findings show what Probe measured and link to W3C's
-  Understanding page for the criterion; axe-core's show axe's words and link to Deque's page. Each finding is
-  one row and one link to its detail: a sample of its colours (a canvas picture, never page text
-  in a failing colour), its text and element kind ("Paragraph · text contrast"), what was
-  measured against what is required ("4.47:1", "needs 4.5:1 (1.4.3)"), its level, and an arrow.
-  The plain-language problem, who it affects, the evidence, the element in plain words
-  (`lib/element.ts`: 'link “Read more”', 'paragraph “Work” in footer', 'button with no text')
-  with the selector and HTML behind **Show code**, and a crop of the screenshot are in the
-  detail, and printed under each row. Not tested is grouped by reason, each reason explained
-  once.
+- **Failed, Needs a human, Not tested** (`components/Findings.tsx`): three tabs of equal weight,
+  with exempt text listed under Failed. Each finding opens in place (the first starts open): its
+  row says the contrast or the check that found it, what it is, and what is required; inside are
+  the fix to copy or what to look at, and a link to the whole finding (`#finding-…`). Keyboard,
+  voice control, reflow, page structure and alt text findings show what Probe measured and link to
+  W3C's Understanding page for the criterion; axe-core's show axe's words and link to Deque's
+  page. Not tested is grouped by reason, each reason explained once. There is no filter form (taken
+  out in December 2026). A list that arrives filtered (the Keyboard tab's counts, an address shared
+  before then) says what it is filtered to, with **Show every finding**, which moves focus to the
+  list's heading. The printout has every finding with all of its detail.
 - **Colours** are written one way everywhere people read them (`colourWords` in
   `lib/words.ts`): a name and the exact value, "blue-grey (#9397ab)", and for see-through ink
   "white (#ffffff) at opacity 0.49, about half see-through" (opacity as CSS writes it, never a
@@ -352,21 +368,18 @@ For the chosen page:
   what's wrong; the samples stack below it (now, then each fix, words beside each).
 - **Colour samples** draw the finding's own text at its own size (up to 30px) in each pair of
   colours, the "now" sample and each verified fix side by side with their ratios.
-- **Finding detail:** opened from a row, or directly with `#finding-<key>`
-  (`lib/finding-key.ts`), under its list's tab, with **Back to** that list (to the row's link).
+- **Finding detail:** opened from its link in the list, or directly with `#finding-<key>`
+  (`lib/finding-key.ts`), under its list's tab, with **Back to** that list (to the finding's row).
   Two columns from 64rem wide, one below: on the left the finding (its state and level, the
-  heading, what's wrong, the evidence with its now and fix samples, the facts, the fixes); on
-  the right where it is on the page (the crop) and how to share it. Focus
+  heading, what's wrong and where it is on the page, the crop, the evidence with its now and fix
+  samples, the facts, the fixes); on the right how to share it. It says who the problem affects
+  and names the element in plain words (`lib/element.ts`: 'link “Read more”', 'paragraph “Work” in
+  footer', 'button with no text'), with the selector and HTML behind **Show code**. Focus
   moves to its heading. Contrast: ink, ground,
   ratio, required ratios, the verified fixes with swatches and **Copy CSS**. Needs a human: why
   automation couldn't decide, worst and best ratios, what a person should look at. axe-core: its
   messages, the HTML as text, a link to its rule page. **Copy as issue** and **Copy as
-  Markdown** (`lib/markdown.ts`, which escapes everything taken from the page).
-- **Failed, Needs a human, Not tested** (`components/Findings.tsx`): each finding opens in place
-  (the first starts open), with the fix to copy or what to look at, and a link to the whole
-  finding (`#finding-…`). There is no filter form (taken out in December 2026). A list that
-  arrives filtered (the Keyboard tab's counts, an address shared before then) says what it is
-  filtered to, with **Show every finding**, which moves focus to the list's heading.
+  Markdown** (`lib/markdown.ts`, which gives the page's own words as code).
 - **Coverage:** how many criteria still need a person, then "Automated checks looked at N of M
   WCAG 2.2 criteria at least in part. The other K need a person.", filters by status and level,
   and every WCAG 2.2 criterion at the audited levels from `report.coverage`, in WCAG's four
@@ -393,7 +406,7 @@ No score, no badge, no percentage, never "compliant" or "passes" (HANDOFF §10).
 ## Layout
 
 ```
-src/app/            pages: / (landing), /example/, /example/<name>/, /scan/, /r/, /check/
+src/app/            the pages (above), error.tsx (a report that can't be drawn) and not-found.tsx
 src/components/     ScanBox (the landing page's URL box), ScanPage (/scan/ and /r/: progress,
                     report, failure), CheckPage (/check/: several pages' progress and overview),
                     useScanSubmit (starting a scan, and its problems),
@@ -412,7 +425,7 @@ src/components/     ScanBox (the landing page's URL box), ScanPage (/scan/ and /
                     PageHeader),
                     ExampleReport (an example page), Findings (the three lists),
                     FindingDetail, Coverage, Swatch, Crop, CopyButton, useAddress (the URL as state)
-src/lib/            plain logic, unit tested: report (parse and version check), derive (counts,
+src/lib/            plain logic, unit tested: glossary (the words page's list), report (parse and version check), derive (counts,
                     fix group display), crop (and where
                     a box sits on a screenshot), words (all wording, colours in words), colour
                     (reading and naming hex colours), element (an element in plain words),
@@ -454,6 +467,10 @@ the same commit at `--fail-on AAA` (`.github/scripts/self-audit.sh`, with the UR
 the coverage one status at a time, a finding detail of each kind, and the scan flow's
 pages (the scan box switched on, a scan in progress, a finished scan opened from `/scan/` and
 from `/r/`, and a failed scan).
+
+`.github/workflows/other-browsers.yml` runs beside it when `web/` changes: the browser tests of what
+a visitor does, in Firefox and in WebKit, the engine Safari runs on
+(`playwright.other-browsers.config.ts` lists the specs and tests left out, and why).
 
 Browser tests that install or use Playwright's Chromium locally: set `PLAYWRIGHT_BROWSERS_PATH`
 to a folder of your own first, so the Node Playwright doesn't replace the Chromium the Java

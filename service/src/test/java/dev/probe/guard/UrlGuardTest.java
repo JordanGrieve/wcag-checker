@@ -22,6 +22,8 @@ class UrlGuardTest {
 
     private static final Map<String, String[]> DNS = Map.ofEntries(
             Map.entry("public.test", new String[] {"93.184.215.14"}),
+            Map.entry("my_files.public.test", new String[] {"93.184.215.14"}),
+            Map.entry("my_router.test", new String[] {"192.168.1.1"}),
             Map.entry("metadata.test", new String[] {"169.254.169.254"}),
             Map.entry("split.test", new String[] {"93.184.215.14", "10.0.0.7"}),
             Map.entry("v6.test", new String[] {"2606:2800:21f:cb07:6820:80da:af6b:8b2c"}),
@@ -140,9 +142,26 @@ class UrlGuardTest {
     /** Tricks that hide the real host: user info, a backslash, an interface zone. */
     @ParameterizedTest
     @ValueSource(strings = {"http://public.test@127.0.0.1/", "http://user:pass@public.test/", "http://public.test@127.1/",
-        "http://127.0.0.1\\@public.test/", "http://[fe80::1%25eth0]/", "http://[fe80::1%eth0]/"})
+        "http://127.0.0.1\\@public.test/", "http://public.test\\@127.0.0.1/", "http://public.test\\.127.0.0.1/",
+        "http://public.test|@127.0.0.1/", "http:\\\\127.0.0.1/", "http:///127.0.0.1/", "http:/127.0.0.1/",
+        "http://127.0.0.1\t/", "http://127.0.0.1%2f@public.test/", "http://127.0.0.1%23.public.test/",
+        "http://[fe80::1%25eth0]/", "http://[fe80::1%eth0]/"})
     void refusesHostsHiddenBehindOtherText(String url) {
         assertInvalid(url);
+        // The same for what a page asks for, whose path isn't read at all.
+        assertThatThrownBy(() -> guard.checkRequest(url)).isInstanceOf(UrlGuard.Rejected.class);
+    }
+
+    /**
+     * Characters browsers leave as they are in an address, and java.net.URI refuses. They are
+     * written as %XX, which a server reads as the same address.
+     */
+    @Test
+    void readsAnAddressWithCharactersOnlyBrowsersAllow() {
+        assertThat(guard.check("https://public.test/css?family=Lato|Lora&t={x}")).hasToString("https://public.test/css?family=Lato%7CLora&t=%7Bx%7D");
+        assertThat(guard.check("https://public.test/a [1].html")).hasToString("https://public.test/a%20%5B1%5D.html");
+        assertThat(guard.check("https://public.test/100%/caf%C3%A9?ids[]=1")).hasToString("https://public.test/100%25/caf%C3%A9?ids[]=1");
+        assertThat(guard.check("https://public.test/#/a#b")).hasToString("https://public.test/");
     }
 
     @ParameterizedTest
@@ -157,9 +176,19 @@ class UrlGuardTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "   ", "not a url", "example.com", "ftp://public.test/", "file:///etc/passwd",
         "javascript:alert(1)", "mailto:a@public.test", "https://public.test:8080/", "https://public.test:22/",
-        "https://no-such-host.test/", "http://a_b/", "ws://public.test/"})
+        "http://a_b/", "ws://public.test/"})
     void refusesWhatIsNotAnHttpUrlOnAStandardPort(String url) {
         assertInvalid(url);
+    }
+
+    @Test
+    void refusesANameThatIsNotInDns() {
+        assertThatThrownBy(() -> guard.check("https://no-such-host.test/"))
+                .isInstanceOfSatisfying(UrlGuard.Rejected.class, r -> {
+                    assertThat(r.reason()).isEqualTo(UrlGuard.Reason.NO_SUCH_SITE);
+                    assertThat(r.reason().code()).as("the API's code for it").isEqualTo("invalid-url");
+                    assertThat(r).hasMessage("Couldn't find a site called no-such-host.test.");
+                });
     }
 
     @Test
@@ -193,7 +222,11 @@ class UrlGuardTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"https://public.test/app.js", "wss://public.test/socket", "ws://93.184.215.14/",
-        "data:image/png;base64,AAAA", "blob:https://public.test/0d1c", "about:blank", "about:srcdoc"})
+        "data:image/png;base64,AAAA", "blob:https://public.test/0d1c", "about:blank", "about:srcdoc",
+        // Characters a browser sends as they are, and a host name java.net.URI won't read
+        // (December 2026: fonts, images and scripts with these were refused).
+        "https://public.test/css?family=Lato|Lora", "https://public.test/{id}/a^b`c.png", "https://public.test/100%.png",
+        "https://public.test/a\\b[1].png", "https://my_files.public.test/logo.png", "https://my_files.public.test:443/a|b"})
     void aPageMayAskForPublicAddressesAndInBrowserUrls(String url) {
         assertThatCode(() -> guard.checkRequest(url)).doesNotThrowAnyException();
     }
@@ -205,16 +238,26 @@ class UrlGuardTest {
         assertThatCode(() -> guard.checkRequest(url)).doesNotThrowAnyException();
     }
 
+    /** Refused as any other address is, not with a StackOverflowError from matching its name. */
+    @Test
+    void aPageMayNotAskForANameLongerThanDnsHas() {
+        assertThatThrownBy(() -> guard.checkRequest("https://" + "a_.".repeat(50_000) + "test/"))
+                .isInstanceOf(UrlGuard.Rejected.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"http://169.254.169.254/latest/meta-data/", "ws://127.0.0.1/", "wss://[::1]/",
-        "https://router.test/admin", "http://localhost/", "ws://admin.localhost/", "http://2130706433/"})
+        "https://router.test/admin", "http://localhost/", "ws://admin.localhost/", "http://2130706433/",
+        "http://127.0.0.1/a|b", "https://router.test/{id}", "https://my_router.test/logo.png", "http://a_b.localhost/",
+        "http://a_b.1/", "http://1_.0x7f/", "http://93.184.215.14./"})
     void aPageMayNotAskForABlockedAddress(String url) {
         assertThatThrownBy(() -> guard.checkRequest(url)).isInstanceOf(UrlGuard.Rejected.class);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"file:///etc/passwd", "ftp://public.test/", "chrome://settings/", "javascript:alert(1)",
-        "https://public.test:8080/", "gopher://public.test/"})
+        "https://public.test:8080/", "gopher://public.test/", "https://public.test:8080/a|b",
+        "https://my_files.public.test:8080/", "https://my_files.public.test:44399999999/", "https://public.test:44399999999/"})
     void aPageMayNotAskForOtherSchemesOrPorts(String url) {
         assertThatThrownBy(() -> guard.checkRequest(url))
                 .isInstanceOfSatisfying(UrlGuard.Rejected.class,

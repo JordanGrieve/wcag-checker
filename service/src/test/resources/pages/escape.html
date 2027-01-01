@@ -81,6 +81,16 @@
       'worker-fetch': () => inWorker(
           'fetch(' + JSON.stringify(trap + '/worker-fetch') + ').then(r => r.text())'
           + '.then(t => postMessage("read " + t), e => postMessage("failed " + e.message));'),
+      // A shared worker belongs to no page, so nothing tells this one what it read: it waits.
+      'shared-worker-fetch': async () => {
+        if (!('SharedWorker' in window)) {
+          return 'no shared workers';
+        }
+        const source = 'fetch(' + JSON.stringify(trap + '/shared-worker-fetch') + ');';
+        new SharedWorker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+        await wait(1500);
+        return 'tried';
+      },
       'worker-websocket': () => inWorker(
           'const ws = new WebSocket(' + JSON.stringify(trap.replace('http:', 'ws:') + '/worker-websocket') + ');'
           + 'ws.onopen = () => postMessage("open"); ws.onerror = () => postMessage("error");'),

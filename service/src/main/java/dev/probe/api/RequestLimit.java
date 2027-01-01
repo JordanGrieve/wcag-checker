@@ -7,7 +7,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -15,8 +17,12 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * A ceiling on every request to the API instance, whatever its path (the health checks too), not
@@ -25,8 +31,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * at most {@code probe.api.request-limit.screenshots-per-minute} of them may be screenshots, the
  * biggest answers. More is answered 429 before any other work is done, so someone hammering the
  * API (bad requests, endless polling, the same image again and again) can't keep its instances
- * busy and run up the bill. {@link RateLimiter} still limits how many scans start and how many
- * screenshot bytes everyone together is sent; this limits each client.
+ * busy and run up the bill. Only {@link CorsConfig}'s filter runs first, so that the viewer can
+ * read the refusal. {@link RateLimiter} still limits how many scans start and how many
+ * bytes of reports and screenshots are sent; this limits how many requests.
  *
  * <p>A real visitor's page polls a scan at most once a second (web/src/lib/scan-poll.ts), and
  * fetches a report and its two screenshots once. Several visitors can share one address (a mobile
@@ -44,7 +51,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Profile("api")
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 class RequestLimit extends OncePerRequestFilter {
 
     /** Clients counted at once before the old minutes' counts are cleared out. */
@@ -82,16 +89,31 @@ class RequestLimit extends OncePerRequestFilter {
             refuse(response, now, minute, "Too many requests from this address.");
             return;
         }
-        if (isScreenshot(request.getRequestURI()) && count(screenshots, client, minute) > screenshotsPerMinute) {
+        if (isScreenshot(request) && count(screenshots, client, minute) > screenshotsPerMinute) {
             refuse(response, now, minute, "Too many screenshots from this address.");
             return;
         }
         chain.doFilter(request, response);
     }
 
-    /** /v1/audits/{id}/screenshot and /v1/audits/{id}/screenshot-320. */
-    private static boolean isScreenshot(String path) {
-        return path.startsWith("/v1/audits/") && (path.endsWith("/screenshot") || path.endsWith("/screenshot-320"));
+    /** AuditController's screenshot paths. */
+    private static final List<PathPattern> SCREENSHOTS = Stream.of("/v1/audits/{id}/screenshot", "/v1/audits/{id}/screenshot-320")
+            .map(PathPatternParser.defaultInstance::parse)
+            .toList();
+
+    /**
+     * Whether this request reaches a screenshot, matched the way Spring matches the controller's
+     * paths: decoded, and without ";name=value" parameters. Comparing the path as it was sent let
+     * "/%73creenshot" through uncounted (December 2026).
+     */
+    private static boolean isScreenshot(HttpServletRequest request) {
+        try {
+            PathContainer path = RequestPath.parse(request.getRequestURI(), request.getContextPath()).pathWithinApplication();
+            return SCREENSHOTS.stream().anyMatch(pattern -> pattern.matches(path));
+        } catch (IllegalArgumentException e) {
+            // Not a path that can be decoded, so not one the controller can be reached by either.
+            return false;
+        }
     }
 
     /** Adds one to the client's count for this minute and returns it. */

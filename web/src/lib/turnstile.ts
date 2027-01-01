@@ -61,16 +61,17 @@ export function loadTurnstile(src: string = TURNSTILE_SCRIPT): Promise<Turnstile
     const script = document.createElement("script");
     script.src = src;
     script.async = true;
-    script.onload = () => {
-      if (window.turnstile !== undefined) resolve(window.turnstile);
-      else reject(new Error("The Turnstile script loaded but didn't start."));
-    };
-    script.onerror = () => {
-      // A later widget may try again (the network may be back).
+    const fail = (why: string) => {
+      // The next scan may try again (the network may be back).
       loading = null;
       script.remove();
-      reject(new Error("The Turnstile script didn't load."));
+      reject(new Error(why));
     };
+    script.onload = () => {
+      if (window.turnstile !== undefined) resolve(window.turnstile);
+      else fail("The Turnstile script loaded but didn't start.");
+    };
+    script.onerror = () => fail("The Turnstile script didn't load.");
     document.head.appendChild(script);
   });
   return loading;

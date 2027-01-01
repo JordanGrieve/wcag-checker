@@ -4,6 +4,8 @@
 // report instead. Runs in the scan-flow project (playwright.config.ts), on out-scan/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { findingAnchor } from "../../src/lib/finding-key";
+import { entriesFor } from "../../src/lib/findings";
 import type { Report } from "../../src/lib/report";
 import { fixtureBytes, fixtureJson } from "../fixtures";
 import { bannedWordsIn } from "../wording";
@@ -52,6 +54,54 @@ async function showReport(page: Page, report: unknown, withScreenshot: boolean) 
   await expect(page.locator("#report-heading")).toBeVisible();
 }
 
+// app/error.tsx: a report that gets through the checks (lib/report.ts) but holds something no page can draw.
+test("a report that can't be drawn says so, inside the site, and Try again draws it afresh", async ({ page }) => {
+  const id = "00000000-0000-4000-8000-000000000899";
+  const [first, ...rest] = audit.failed;
+  const broken = { ...audit, failed: [{ ...first, about: null }, ...rest] };
+  let answers = 0;
+  await page.route(`${API}/v1/audits/${id}`, async (route) => {
+    const real = await route.fetch({ url: `${API}/v1/audits/${presets.done.audit}` });
+    const body = (await real.json()) as Record<string, unknown>;
+    answers++;
+    await route.fulfill({
+      response: real,
+      json: { ...body, id, report: answers <= 2 ? broken : audit, screenshot: null, reflowScreenshot: null },
+    });
+  });
+  await page.goto(`/r/?id=${id}`);
+  const heading = page.getByRole("heading", { level: 1, name: "This report couldn’t be shown" });
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Go to the home page" })).toHaveAttribute("href", "/");
+
+  // Broken still: said again, with focus back on the heading rather than lost with the button.
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => answers).toBe(2);
+  await expect(heading).toBeFocused();
+
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#report-heading")).toHaveText(audit.target.title);
+  await expect(heading).toHaveCount(0);
+});
+
+test("a rule's page is a link only when it is a web address", async ({ page }) => {
+  const axe = fixtureJson("axe");
+  const broken = {
+    ...axe,
+    axe: { ...axe.axe!, failed: axe.axe!.failed.map((f) => ({ ...f, helpUrl: "file:///etc" })) },
+  };
+  await showReport(page, broken, false);
+  const report = page.locator(".report");
+  await expect(report.getByText(/^axe-core’s page about /).first()).toBeAttached();
+  await expect(report.locator('a[href^="file:"]')).toHaveCount(0);
+  await page.evaluate((anchor) => (window.location.hash = anchor), findingAnchor(broken.axe.failed[0]!));
+  const detail = page.locator("section.detail");
+  await expect(detail.getByText(/^axe-core’s page about /)).toBeVisible();
+  await expect(detail.locator('a[href^="file:"]')).toHaveCount(0);
+});
+
 test("with nothing failed and nothing for a person to look at, where the problems are says so and no more", async ({
   page,
 }) => {
@@ -83,6 +133,33 @@ test("with nothing failed and nothing for a person to look at, where the problem
   await expect(page.getByText("Nothing on this page is in the failed list.")).toBeVisible();
 });
 
+test("says why a finding has no crop, in words that fit a hosted scan", async ({ page }) => {
+  const finding = `#${entriesFor(audit)[0]!.anchor}`;
+  for (const [report, words] of [
+    [audit, "No crop: the scanner kept no screenshot of this page."],
+    [{ ...audit, evidence: null }, "No crop: this scan took no screenshot."],
+  ] as const) {
+    await showReport(page, report, false);
+    await page.goto(page.url() + finding);
+    await expect(page.locator(".detail-where .crop-note")).toHaveText(words);
+  }
+});
+
+test("says how many files the page was measured without, when the scanner stopped any", async ({ page }) => {
+  const conditions = page.locator(".conditions");
+  await showReport(page, audit, true);
+  await expect(conditions.locator("dt", { hasText: "Not loaded" })).toHaveCount(0);
+
+  const inside = await conditions.locator("dt", { hasText: "Not looked inside" }).locator("+ dd").innerText();
+  const limitations = [...audit.limitations, { kind: "stopped-request", count: 3 }];
+  await showReport(page, { ...audit, limitations }, true);
+  await expect(conditions.locator("dt", { hasText: "Not loaded" }).locator("+ dd")).toHaveText(
+    "The page asked for 3 files or connections the scanner doesn't allow: too big, too many, or somewhere a scan " +
+      "never goes. The page was measured without them, so it may look different to you.",
+  );
+  await expect(conditions.locator("dt", { hasText: "Not looked inside" }).locator("+ dd")).toHaveText(inside);
+});
+
 test.describe("header band", () => {
   test("leaves the screenshot's frame out when there is no screenshot, and the text takes the width", async ({
     page,
@@ -90,7 +167,7 @@ test.describe("header band", () => {
     await showReport(page, audit, false);
     await expect(page.locator("#report-heading")).toHaveText(audit.target.title);
     await expect(band(page).locator(".band-shot")).toHaveCount(0);
-    await expect(band(page)).toHaveClass(/no-shot/);
+    await expect(band(page)).not.toHaveClass(/has-shot/);
     await expect(band(page).locator(".band-source")).toHaveText("Report · scanned by WCAG Checker's hosted scanner");
     const notice = await band(page).locator(".report-notice").boundingBox();
     expect(notice!.width).toBeGreaterThan(1000);
@@ -104,8 +181,9 @@ test.describe("header band", () => {
     const open = band(page).getByRole("link", { name: "Open the scanned page" });
     await expect(open).toHaveAttribute("href", long);
     const box = await open.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
+    // Rounded: Firefox gives 44px as 43.99998.
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box!.width)).toBeGreaterThanOrEqual(44);
     const address = band(page).locator(".address-text");
     await expect(address).toHaveText(long);
     // Wrapped, never cut: a tooltip (title) can't be opened from a keyboard or a touch screen, so

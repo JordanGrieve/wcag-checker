@@ -3,6 +3,7 @@
 // tested in tests/unit/check.test.ts. Each page's full report stays its own permalink (/r/?id=);
 // nothing here adds to a report's findings. Counts only, never a verdict (HANDOFF §10).
 import { countsFor, groupClears, groupViews, type GroupView } from "./derive";
+import { withDeadline } from "./deadline";
 import type { OverviewCounts } from "./overview";
 import { checkReport } from "./report";
 import {
@@ -14,7 +15,7 @@ import {
   type FailureCode,
   type Fetch,
 } from "./scan-api";
-import { CHECK_PAGE_UNREADABLE } from "./words";
+import { CHECK_PAGE_UNREADABLE, pageLimitedText } from "./words";
 
 /** One page of a finished check, as the overview shows it. */
 export type CheckPage =
@@ -30,6 +31,9 @@ export function checkPage(entry: CheckAudit, answer: AuditResult | null): CheckP
   const { id, url } = entry;
   if (entry.status === "failed") return { kind: "failed", id, url, code: failureCode(entry) };
   if (entry.status !== "done") return { kind: "unreadable", id, url, problem: CHECK_PAGE_UNREADABLE.unfinished };
+  if (answer?.kind === "rate-limited") {
+    return { kind: "unreadable", id, url, problem: pageLimitedText(answer.retryAfterSeconds, answer.limit) };
+  }
   if (answer === null || answer.kind !== "audit") {
     return { kind: "unreadable", id, url, problem: CHECK_PAGE_UNREADABLE.fetch };
   }
@@ -63,7 +67,7 @@ export const REPORTS_DEADLINE_MS = 60_000;
  * page that failed has no report to fetch: the check already says why. The fetches stop when
  * `leaving` is aborted (the page was left) or after `deadlineMs`: a connection that stalls would
  * otherwise leave the page "fetching" for ever, so those pages become unreadable instead. Never
- * throws. (A controller of its own rather than AbortSignal.any, which older browsers lack.)
+ * throws.
  */
 export async function fetchCheckPages(
   api: string,
@@ -72,22 +76,14 @@ export async function fetchCheckPages(
   fetchFn: Fetch = fetch,
   deadlineMs = REPORTS_DEADLINE_MS,
 ): Promise<CheckPage[]> {
-  const stop = new AbortController();
-  const abort = () => stop.abort();
-  const timer = setTimeout(abort, deadlineMs);
-  leaving.addEventListener("abort", abort, { once: true });
-  if (leaving.aborted) abort();
-  try {
-    const answers = await Promise.all(
+  const answers = await withDeadline(deadlineMs, leaving, (signal) =>
+    Promise.all(
       check.audits.map((entry) =>
-        entry.status === "done" ? getAudit(api, entry.id, fetchFn, stop.signal) : Promise.resolve(null),
+        entry.status === "done" ? getAudit(api, entry.id, fetchFn, signal) : Promise.resolve(null),
       ),
-    );
-    return check.audits.map((entry, index) => checkPage(entry, answers[index] ?? null));
-  } finally {
-    clearTimeout(timer);
-    leaving.removeEventListener("abort", abort);
-  }
+    ),
+  );
+  return check.audits.map((entry, index) => checkPage(entry, answers[index] ?? null));
 }
 
 /** The three counts summed across the pages whose reports could be read, and how many those were. */

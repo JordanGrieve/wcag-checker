@@ -91,10 +91,11 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
 1. **The API's own limits, at once.** Scans per visitor (3 an hour, 10 a day), per network
    (20 an hour per IPv4 /24 or IPv6 /48), per site (10 a day) and for everyone (150 a day, 2,000
    a month, and 20 hours of scanning a month). Every request: 600 a minute per address;
-   screenshots 30 a minute per address and 1 GB an hour for everyone. A screenshot is stored at
-   2 MB at most; a scanned page may make 400 requests (100 per host); a failing scan is tried
-   twice. All behind Cloudflare's bot check, which the API refuses to start without. The API
-   runs at most 3 instances, a worker at most 30 minutes.
+   screenshots 30 a minute per address; reports and screenshots 100 MB an hour per address and
+   400 MB for everyone, under half of what trips the wire below. A screenshot is stored at
+   2 MB at most; a scanned page may make 400 requests (100 per host), which send and load 100 MB
+   at most; a failing scan is tried twice. All behind Cloudflare's bot check, which the API
+   refuses to start without. The API runs at most 3 instances, a worker at most 30 minutes.
 2. **Tripwires, within minutes (step 15).** Cloud Monitoring watches usage itself, not the bill:
    more than 30,000 API requests in 10 minutes, 1 GiB sent in an hour, 2 GiB of logs in an hour
    or 40 worker runs in an hour each close the API and email you. Warnings that only email:
@@ -109,7 +110,11 @@ deploy/vercel/firewall.sh                   # the site's Vercel firewall: bot ch
 Closing the API removes its public access: Cloud Run refuses every visitor (403) without
 starting anything, and no new scans are accepted (ones already queued may still be finished, by a
 worker already running or by step 16's). Request logs below 500 aren't stored (step 15), so a flood
-against a closed API costs nothing. `deploy/gcp/14-cost-stop.sh --reopen` opens it again. The
+against a closed API costs nothing. `deploy/gcp/14-cost-stop.sh --reopen` opens it again, once no
+tripwire's alert is still open: Cloud Monitoring tells the cost stop when an alert opens and not
+again, so a flood that came back before then would run on. An alert closes by itself, within two
+hours of the last of what set it off. Step 9 opens the API too, and doesn't check: after a stop,
+don't deploy until `--reopen` has worked. The
 site on Vercel is static files behind Vercel's bot check and a limit of 1,000 requests a minute
 per address (deploy/vercel/firewall.json).
 
@@ -182,7 +187,7 @@ Set by steps 8 and 9; listed so you know what each is.
 | `PROBE_ENVIRONMENT` | both | `prod`: the Spring profile added to `api` or `worker` (`application-prod.properties`) |
 | `PROBE_GCP_PROJECT`, `PROBE_GCP_REGION`, `PROBE_WORKER_JOB` | API | which job the API starts |
 | `PROBE_API_ALLOWED_ORIGINS` | API | the viewer's address(es), for CORS |
-| `PROBE_TURNSTILE_SECRET` | API, from Secret Manager | Cloudflare Turnstile's secret key (step 13). Unset: the bot check is off. |
+| `PROBE_TURNSTILE_SECRET` | API, from Secret Manager | Cloudflare Turnstile's secret key (step 13). In production the API refuses to start without it (`probe.api.turnstile.required`). |
 | `PROBE_BROWSER_SANDBOX` | worker | unset (on). See "Chromium's sandbox". |
 | `PROBE_DB_SSLMODE` | either | unset (`verify-full`). `require` only if the certificate check ever fails; it still encrypts. |
 
@@ -225,9 +230,11 @@ are refused. Most people see nothing; when Cloudflare is unsure, it shows one ch
 4. `deploy/gcp/11-check.sh` should now say the bot check is on (its scan has no token). Scan a
    page from the viewer to see a whole scan through.
 
-Do 2 before 3: once the API's check is on, a viewer without the site key can't scan. To switch
-it off, remove the secret from the service (`gcloud run services update probe-api
---remove-secrets=PROBE_TURNSTILE_SECRET`) and delete the secret, or step 9 adds it back.
+Do 2 before 3: once the API's check is on, a viewer without the site key can't scan. It can't be
+switched off by removing the secret: in production the API refuses to start without one, so the
+new revision fails and the old one goes on serving. Running without the check also takes
+`PROBE_API_TURNSTILE_REQUIRED=false` on the service. Don't, unless Cloudflare itself is the problem:
+the check is what keeps scripts from spending the day's scans.
 
 The viewer also sends security headers with every page (`web/vercel.json`): no framing by other
 sites, no type guessing, a strict referrer policy, and no camera, microphone or location.

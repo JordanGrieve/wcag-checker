@@ -7,6 +7,7 @@ import dev.probe.probes.contrast.Exemption;
 import dev.probe.probes.contrast.InkReport;
 import dev.probe.probes.contrast.SkipReason;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -528,9 +529,24 @@ public record AuditReport(
             int scrollSteps, boolean reachedBottom, int animationsStillRunning, int endlessAnimationsPaused) {}
 
     /**
-     * Parts of the page the contrast probe could not look inside, and how many. A copy of the
-     * probe's record, for the same reason as {@link Settled}: the summary reads reports and must
-     * not import a probe (PackageRulesTest).
+     * The same report, saying how many different requests of the page the hosted scan's rules and
+     * limits stopped: the page was measured without them. None says nothing.
+     */
+    public AuditReport withStoppedRequests(int count) {
+        if (count == 0) {
+            return this;
+        }
+        List<Limitation> all = new ArrayList<>(limitations);
+        all.add(new Limitation(LimitationKind.STOPPED_REQUEST, count));
+        return new AuditReport(schemaVersion, notice, tool, target, conditions, summary, failed, needsHuman, exempt, notTested,
+                List.copyOf(all), axe, interaction, reflow, structure, images, fixGroups, evidence, coverage);
+    }
+
+    /**
+     * What the scan went without, and how many: parts of the page the contrast probe could not
+     * look inside (a copy of the probe's record, for the same reason as {@link Settled}: the
+     * summary reads reports and must not import a probe, PackageRulesTest), and requests of the
+     * page that were stopped.
      */
     public record Limitation(LimitationKind kind, int count) {
 
@@ -541,10 +557,12 @@ public record AuditReport(
         }
     }
 
-    /** The same names in the report as {@link InkReport.LimitationKind}. */
+    /** The probe's have the same names in the report as {@link InkReport.LimitationKind}. */
     public enum LimitationKind {
         @JsonProperty("shadow-root") SHADOW_ROOT,
-        @JsonProperty("frame") FRAME;
+        @JsonProperty("frame") FRAME,
+        /** Only a hosted scan's: the CLI stops none ({@link #withStoppedRequests}). */
+        @JsonProperty("stopped-request") STOPPED_REQUEST;
 
         /**
          * A switch expression must name every constant, so a kind the probe adds without a copy

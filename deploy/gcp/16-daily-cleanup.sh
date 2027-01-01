@@ -4,7 +4,8 @@
 # A worker deletes finished scans older than probe.retention each time it runs, but the API only
 # starts one when somebody scans: in a quiet week a report could outstay the 7 days the privacy
 # page gives (Jordan, 23 December 2026). So Cloud Scheduler starts a worker every 12 hours. It
-# finds the queue empty, deletes what is due and exits.
+# finds the queue empty, deletes what is due (old scans, and the limits' counts that are over,
+# which hold visitors' addresses) and exits.
 #
 # Twice a day, because the privacy page says "within a day after" and Cloud Scheduler only knows
 # that a worker was started, not that it finished: if one run fails, the next is still in time.

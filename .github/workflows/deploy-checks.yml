@@ -1,8 +1,9 @@
 # Checks the safety net's code before it is deployed: the cost stop function's tests (it closes
-# the API on a budget or tripwire message), every deploy script's syntax, and that every JSON
-# file under deploy/ parses. Nothing here touches Google Cloud. On the pull request into main, unfiltered, as a
-# required check there (ci.yml says why); pull requests into staging run the same checks in
-# checks.yml's quick job (`./check.sh --quick` includes the deploy area).
+# the API on a budget or tripwire message), the script that opens it again, every deploy script's
+# syntax, and that every JSON file under deploy/ parses. Nothing here touches Google Cloud. On the
+# pull request into main, unfiltered, as a required check there (ci.yml says why); pull requests
+# into staging run the same checks in checks.yml's quick job (`./check.sh --quick` includes the
+# deploy area).
 name: Deploy checks
 
 on:
@@ -33,6 +34,10 @@ jobs:
       - name: Cost stop tests
         working-directory: deploy/gcp/cost-stop
         run: python3 -B -m unittest -v test_main.py
+
+      # gcloud and curl are stood in for: nothing here reaches Google Cloud.
+      - name: Reopening the API after a stop
+        run: bash deploy/gcp/test-reopen.sh
 
       - name: Deploy scripts parse
         run: for script in deploy/gcp/*.sh deploy/local/*.sh deploy/vercel/*.sh; do bash -n "$script"; done

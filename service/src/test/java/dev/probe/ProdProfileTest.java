@@ -98,6 +98,15 @@ class ProdProfileTest {
         assertThat(db.sql("SELECT count(*) FROM worker_launches").query(Long.class).single()).isZero();
     }
 
+    /** An error quotes nothing Postgres was sent, which can be a scanned page's text (application.properties). */
+    @Test
+    void itsErrorsDontQuoteWhatTheyWereSent() {
+        assertThatThrownBy(() -> db.sql("SELECT CAST(:json AS jsonb)").param("json", "{\"text\": \"probe-page-text\" oops}")
+                .query().listOfRows())
+                .hasStackTraceContaining("invalid input syntax for type json")
+                .rootCause().message().doesNotContain("probe-page-text");
+    }
+
     /** pg_stat_ssl says, for this very connection, whether it is encrypted. */
     @Test
     void itsConnectionsAreEncrypted() {

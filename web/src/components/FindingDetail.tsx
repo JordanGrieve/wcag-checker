@@ -5,8 +5,7 @@
 // code"), colours by name with their values, the page's own text drawn in each colour pair side
 // by side with its ratio, and a crop of the screenshot enlarged around the element.
 import type { RefObject } from "react";
-import { describeElement } from "@/lib/element";
-import type { Entry } from "@/lib/findings";
+import { findingSubject, type Entry } from "@/lib/findings";
 import { keyedTexts } from "@/lib/list-keys";
 import { findingMarkdown, findingTitle, githubIssue, type PageContext } from "@/lib/markdown";
 import type { Report } from "@/lib/report";
@@ -20,16 +19,18 @@ import {
   humanLookAt,
   humanReviewReason,
   ownersWords,
+  pluralWord,
   probeLabel,
+  quoted,
   ruleFoundHeading,
-  ruleHelpLinkText,
   ruleUndecided,
   unavailableFixReason,
 } from "@/lib/words";
-import { ColourValue, ElementCode, quoted } from "./Bits";
+import { ColourValue, ElementCode } from "./Bits";
 import { CopyButton } from "./CopyButton";
 import { shotFor } from "@/lib/crop";
 import { Crop } from "./Crop";
+import { RuleHelpLink } from "./RuleHelpLink";
 import { Swatch } from "./Swatch";
 import { ButtonLink } from "./ui/Button";
 import { StateTag } from "./ui/Tag";
@@ -65,8 +66,8 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
     scannedAt: report.target.scannedAt,
     notice: report.notice,
   };
-  const subject =
-    item.kind === "rule" ? `${item.finding.rule} on ${describeElement(item.finding)}` : quoted(item.finding.text);
+  const subject = findingSubject(item);
+  const fixes = item.kind === "contrast" && item.state === "failed" ? item.finding.fixes.length : 0;
   const criteria = item.kind === "contrast-review" ? about.criteria : item.finding.criteria;
 
   return (
@@ -78,7 +79,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
       </p>
       <div className="detail-columns">
         <div className="detail-main">
-          <Card as="div" className="detail-card detail-card-main">
+          <Card as="div" className="detail-card">
             <StateTag as="p" state={entry.state}>
               {STATE_WORDS[entry.state]} · level {entry.level}
             </StateTag>
@@ -132,7 +133,7 @@ export function FindingDetail({ entry, report, imageUrl, reflowImageUrl, heading
             <h3>Share this finding</h3>
             <p>
               Copies the finding as Markdown: the page, the element, what&rsquo;s wrong, the evidence
-              {item.kind === "contrast" && item.state === "failed" ? " and the verified fix" : ""}.
+              {fixes === 0 ? "" : ` and the verified ${pluralWord(fixes, "fix", "fixes")}`}.
             </p>
             <p className="share-buttons">
               <CopyButton text={githubIssue(item, context)} label="Copy as issue" context={subject} />
@@ -186,7 +187,7 @@ function ContrastEvidence({ entry }: { entry: Entry }) {
             </span>
           ))}
       </div>
-      <dl className="facts compact">
+      <dl className="facts">
         <div>
           <dt>Text</dt>
           <dd>{subject}</dd>
@@ -267,7 +268,7 @@ function ReviewEvidence({ entry }: { entry: Entry }) {
           />
         </span>
       </div>
-      <dl className="facts compact">
+      <dl className="facts">
         <div>
           <dt>Text</dt>
           <dd>{quoted(f.text)}</dd>
@@ -336,9 +337,7 @@ function RuleEvidence({ entry }: { entry: Entry }) {
       </p>
       {/* On its own line, a target of its own rather than a few words in the sentence (2.5.5). */}
       <p>
-        <a href={f.helpUrl} className="target-link">
-          {ruleHelpLinkText(f.probe, f.rule, f.helpUrl)}
-        </a>
+        <RuleHelpLink probe={f.probe} rule={f.rule} helpUrl={f.helpUrl} />
       </p>
     </>
   );

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ScanPage } from "@/components/ScanPage";
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { NOT_INDEXED } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 // A hosted scan's permalink: /r/?id=<id> (FRONTEND-PLAN §5). Shows the finished report; a scan
 // still running is sent to its progress page, /scan/?id=<id>.
 export default function Permalink() {
-  return <ScanPage api={scanApiBase(process.env.NEXT_PUBLIC_PROBE_API)} mode="permalink" />;
+  return <ScanPage api={SCAN_API} mode="permalink" />;
 }

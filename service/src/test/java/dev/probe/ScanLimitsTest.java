@@ -9,6 +9,8 @@ import dev.probe.browser.RequestGate;
 import dev.probe.worker.AuditWorker;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -112,6 +114,114 @@ class ScanLimitsTest {
         assertThat(results).isEqualTo("failed read 1033");
     }
 
+    /**
+     * What a page sends counts towards the same limits as what it loads, or a scanned page could
+     * use the worker to send another site gigabytes, in a handful of requests. The 5000 is over
+     * the limit for one request; the 3000s are sent until they and the page add up to 12 KB.
+     */
+    @Test
+    void whatAPageSendsIsLimitedToo() {
+        PageLoader small = new PageLoader(new PageLoader.Limits(10, 4096, 12 * 1024));
+        String send = "n => fetch('/hit?tag=sent-' + n, { method: 'POST', body: 'x'.repeat(n) }).then(r => r.text(), e => 'failed')";
+
+        String results = small.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { }, p -> p.evaluate(send, 5000)
+                + " " + p.evaluate(send, 3000) + " " + p.evaluate(send, 3000) + " " + p.evaluate(send, 3000)
+                + " " + p.evaluate(send, 3000));
+
+        assertThat(results).isEqualTo("failed hit hit hit failed");
+        assertThat(PageServer.hits("sent-5000")).as("never sent").isZero();
+        assertThat(PageServer.hits("sent-3000")).isEqualTo(3);
+    }
+
+    /** A long address is sent too: 400 requests with megabytes in the query would be a flood. */
+    @Test
+    void aLongAddressCountsAsSent() {
+        PageLoader small = new PageLoader(new PageLoader.Limits(10, 4096, 1024 * 1024));
+
+        Object result = small.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
+                p -> p.evaluate("fetch('/hit?tag=long&x=' + 'x'.repeat(5000)).then(r => r.text(), e => 'failed')"));
+
+        assertThat(result).isEqualTo("failed");
+        assertThat(PageServer.hits("long")).isZero();
+    }
+
+    /**
+     * Opens n WebSockets to {@code url} inside a dedicated worker, one after another, sending
+     * {@code size} characters on each, and says how many opened.
+     */
+    private static final String WORKER_SOCKETS = """
+            ({ url, n, size }) => new Promise((resolve) => {
+              const source = `(async () => {
+                let opened = 0;
+                for (let i = 0; i < ${n}; i++) {
+                  await new Promise((next) => {
+                    const ws = new WebSocket('${url}' + i);
+                    ws.onopen = () => { opened++; ws.send('x'.repeat(${size})); next(); };
+                    ws.onerror = next;
+                  });
+                }
+                setTimeout(() => postMessage(opened), 500);
+              })()`;
+              const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              worker.onmessage = (event) => resolve(event.data);
+            })""";
+
+    /** Chromium's own check of private addresses is off here: it would stop the sockets by itself. */
+    private static PageLoader withSockets(PageLoader.Limits limits) {
+        return new PageLoader(limits, List.of(BrowserRequestsTest.NO_LOCAL_NETWORK_CHECKS));
+    }
+
+    /**
+     * A WebSocket opened inside a worker can't be stopped one by one (Playwright only says it
+     * opened), so a scan whose workers open more than one host may be sent is stopped.
+     */
+    @Test
+    void aScanWhoseWorkersOpenTooManyWebSocketsIsStopped() {
+        PageLoader capped = withSockets(new PageLoader.Limits(10, 25L * 1024 * 1024, 100L * 1024 * 1024, 1000, 10));
+
+        try (SocketServer server = new SocketServer()) {
+            assertThatThrownBy(() -> capped.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
+                    p -> p.evaluate(WORKER_SOCKETS, Map.of("url", server.url(), "n", 1000, "size", 1))))
+                    .isInstanceOf(PageLoader.StoppedException.class)
+                    .hasMessage("The page's workers opened more than 10 WebSockets, so the scan was stopped.");
+
+            assertThat(server.opened()).isBetween(10, 100);
+        }
+    }
+
+    /** A few are fine: the scan goes on, and so do the page's own, which the filter already counts. */
+    @Test
+    void aWorkerMayOpenAFewWebSockets() {
+        PageLoader capped = withSockets(new PageLoader.Limits(10, 25L * 1024 * 1024, 100L * 1024 * 1024, 1000, 10));
+        String ownSockets = "() => Promise.all(Array.from({ length: 6 }, (_, i) => new Promise(resolve => {"
+                + " const ws = new WebSocket('ws://' + location.host + '/hit?tag=own-sockets&i=' + i);"
+                + " ws.onopen = ws.onerror = ws.onclose = () => resolve(i); }))).then(all => all.length)";
+
+        try (SocketServer server = new SocketServer()) {
+            String opened = capped.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
+                    p -> p.evaluate(ownSockets) + " " + p.evaluate(WORKER_SOCKETS, Map.of("url", server.url(), "n", 6, "size", 1)));
+
+            assertThat(opened).isEqualTo("6 6");
+            assertThat(server.opened()).isEqualTo(6);
+            assertThat(PageServer.hits("own-sockets")).isEqualTo(6);
+        }
+    }
+
+    /** What goes through WebSockets is measured too, up to the limit for all a page's answers. */
+    @Test
+    void aScanWhoseWebSocketsMoveTooMuchIsStopped() {
+        PageLoader small = withSockets(new PageLoader.Limits(10, 4096, 12 * 1024));
+
+        try (SocketServer server = new SocketServer()) {
+            assertThatThrownBy(() -> small.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
+                    p -> p.evaluate(WORKER_SOCKETS, Map.of("url", server.url(), "n", 90, "size", 3000))))
+                    .isInstanceOf(PageLoader.StoppedException.class)
+                    .hasMessage("The page sent and received more than 12 KB through WebSockets, so the scan was stopped.");
+
+            assertThat(server.received()).isBetween(12_000L, 200_000L);
+        }
+    }
+
     /** Fires n fetches of /hit with this tag at once and says how many were answered. */
     private static final String FETCH_MANY = "async ({ tag, n }) => (await Promise.allSettled(Array.from({ length: n },"
             + " (_, i) => fetch('/hit?tag=' + tag + '&i=' + i).then(r => r.text())))).filter(r => r.status === 'fulfilled').length";
@@ -126,7 +236,7 @@ class ScanLimitsTest {
         PageLoader capped = new PageLoader(new PageLoader.Limits(10, 25L * 1024 * 1024, 100L * 1024 * 1024, 20, 1000));
 
         Object answered = capped.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
-                p -> p.evaluate(FETCH_MANY, java.util.Map.of("tag", "in-all", "n", 50)));
+                p -> p.evaluate(FETCH_MANY, Map.of("tag", "in-all", "n", 50)));
 
         assertThat(PageServer.hits("in-all")).isEqualTo(answered).isBetween(1, 19);
     }
@@ -137,7 +247,7 @@ class ScanLimitsTest {
         PageLoader capped = new PageLoader(new PageLoader.Limits(10, 25L * 1024 * 1024, 100L * 1024 * 1024, 1000, 20));
 
         Object answered = capped.withPage(page("/pages/titled.html"), LIMIT, gate, stage -> { },
-                p -> p.evaluate(FETCH_MANY, java.util.Map.of("tag", "one-host", "n", 50)));
+                p -> p.evaluate(FETCH_MANY, Map.of("tag", "one-host", "n", 50)));
 
         assertThat(PageServer.hits("one-host")).isEqualTo(answered).isBetween(1, 19);
     }

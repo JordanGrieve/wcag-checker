@@ -103,6 +103,29 @@ class RequestLimitTest {
         assertThat(reached).hasValue(4);
     }
 
+    /**
+     * The path is read as the controller reads it, so writing it another way that reaches the same
+     * screenshot is still a screenshot: a letter percent-encoded, or a parameter after a semicolon.
+     */
+    @Test
+    void aScreenshotIsCountedHoweverItsPathIsWritten() throws Exception {
+        for (String path : new String[] {"/v1/audits/abc/%73creenshot", "/v1/%61udits/abc/screenshot-32%30",
+            "/v1/audits/abc/screenshot;v=1", "/v1;a=b/audits/abc;c/screenshot-320"}) {
+            limit = new RequestLimit(new ClientAddress(0), 10, 1, clock);
+            AtomicInteger reached = new AtomicInteger();
+            assertThat(send(path, "203.0.113.5", reached).getStatus()).as(path).isEqualTo(200);
+            assertThat(send(path, "203.0.113.5", reached).getStatus()).as(path).isEqualTo(429);
+        }
+    }
+
+    /** A path nothing could be found at is counted as a request, not answered with an error of ours. */
+    @Test
+    void aPathThatCannotBeReadIsNotAScreenshot() throws Exception {
+        AtomicInteger reached = new AtomicInteger();
+        assertThat(send("/v1/audits/abc/%7", "203.0.113.5", reached).getStatus()).isEqualTo(200);
+        assertThat(reached).hasValue(1);
+    }
+
     private MockHttpServletResponse send(String path, String address, AtomicInteger reached) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
         request.setRemoteAddr(address);

@@ -15,8 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +60,19 @@ public class PageLoader {
     /** Where {@link #withPage(URI, Duration, Consumer, Function)} has got to, for progress reports. */
     public enum Stage { STARTING_BROWSER, LOADING_PAGE, MEASURING }
 
+    /**
+     * The page went past a limit that can't be held one request at a time (what its workers do
+     * with WebSockets), so its scan was stopped. The message says which, for the person who
+     * asked for the scan. Trying again would end the same way.
+     */
+    public static final class StoppedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        StoppedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     /** The deadline passed and the browser was killed. */
     public static final class TimeoutException extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -74,11 +89,14 @@ public class PageLoader {
      * @param maxResponseBytes the largest single answer, by its declared Content-Length, or for
      *     an answer that declares none (a streamed one) by what arrived. The driver fetches an
      *     answer whole before it can be measured, so a streamed one is stopped only once it has
-     *     arrived (or at the scan's deadline)
-     * @param maxTotalBytes all the page's answers together, measured the same way
+     *     arrived (or at the scan's deadline). Also the most one request may send
+     * @param maxTotalBytes everything the page's requests send and load together, measured the
+     *     same way; and, counted apart, everything its WebSockets do, past which the scan is
+     *     stopped
      * @param maxRequests requests the scan may send in all (each redirect hop and WebSocket is
      *     one); more are stopped before they leave and fail in the page, and the scan goes on
-     * @param maxRequestsPerHost the same, to any one host
+     * @param maxRequestsPerHost the same, to any one host. Also the most WebSockets the page's
+     *     workers may open, past which the scan is stopped: those can't be refused one by one
      */
     public record Limits(int maxRedirects, long maxResponseBytes, long maxTotalBytes, int maxRequests, int maxRequestsPerHost) {
         public static final Limits DEFAULT = new Limits(10, 25L * 1024 * 1024, 100L * 1024 * 1024);
@@ -113,11 +131,17 @@ public class PageLoader {
     }
 
     /**
-     * Chromium switches for hosted scans. WebRTC can send UDP packets (STUN, ICE) to any address
-     * a page names, and no request interception sees them; with this policy and no proxy it
-     * sends none.
+     * Chromium switches for hosted scans, for what no request interception sees:
+     * <ul>
+     *   <li>WebRTC can send UDP packets (STUN, ICE) to any address a page names; with this policy
+     *       and no proxy it sends none.</li>
+     *   <li>A shared worker belongs to no page, so its fetches are neither checked nor counted.
+     *       With this there are no shared workers, as in Chrome on Android, so sites already do
+     *       without.</li>
+     * </ul>
      */
-    private static final List<String> HOSTED_ARGS = List.of("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+    private static final List<String> HOSTED_ARGS =
+            List.of("--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-shared-workers");
 
     private static final Logger log = LoggerFactory.getLogger(PageLoader.class);
 
@@ -255,7 +279,10 @@ public class PageLoader {
      * <ul>
      *   <li>every http(s) request, redirect hop and WebSocket goes through {@code gate}; a
      *       refused request fails in the page like a network error, and is logged;</li>
-     *   <li>service workers are blocked: their requests would bypass the checks;</li>
+     *   <li>service workers and shared workers are blocked: their requests would bypass the
+     *       checks;</li>
+     *   <li>a dedicated worker's WebSockets can only be counted, so a scan whose workers open too
+     *       many, or whose WebSockets move too much, is stopped;</li>
      *   <li>downloads are refused, dialogs (alert, confirm, prompt, beforeunload) dismissed and
      *       popups closed;</li>
      *   <li>WebRTC may not send UDP, which would reach any address without a request to check;</li>
@@ -266,9 +293,20 @@ public class PageLoader {
      * @param progress told each time the work moves on, on the calling thread
      * @throws BlockedException if the gate refused the page itself or a redirect of it
      * @throws TimeoutException if {@code limit} passed
+     * @throws StoppedException if the page went past a limit that ends the scan
      * @throws PlaywrightException if the browser cannot start or the page cannot be loaded
      */
     public <T> T withPage(URI url, Duration limit, RequestGate gate, Consumer<Stage> progress, Function<Page, T> work) {
+        return withPage(url, limit, gate, progress, (page, withheld) -> work.apply(page));
+    }
+
+    /**
+     * As above, for work that also wants to know what the page has gone without: the second
+     * argument says how many different addresses it asked for and the scan's rules and limits
+     * stopped, so far.
+     */
+    public <T> T withPage(URI url, Duration limit, RequestGate gate, Consumer<Stage> progress,
+            BiFunction<Page, IntSupplier, T> work) {
         progress.accept(Stage.STARTING_BROWSER);
         Driver driver = startDriver();
         Watchdog watchdog = new Watchdog(limit, driver::kill);
@@ -291,7 +329,13 @@ public class PageLoader {
                 progress.accept(Stage.LOADING_PAGE);
                 load(page, url, filter);
                 progress.accept(Stage.MEASURING);
-                return work.apply(page);
+                return work.apply(page, filter::withheld);
+            } catch (RuntimeException e) {
+                // Whatever broke first, and however it was wrapped, it broke because the page was closed.
+                if (filter.stopped() != null) {
+                    throw new StoppedException(filter.stopped(), e);
+                }
+                throw e;
             } finally {
                 List<String> refused = filter.refused();
                 if (!refused.isEmpty()) {

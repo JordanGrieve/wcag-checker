@@ -232,9 +232,12 @@ POST /v1/audits          {"url": "https://example.com/", "turnstileToken": "..."
   "pages": optional, a whole number from 1 to 5 (1 when left out): how many pages of the site to
       check, the url first. Above 1 it starts a check: the url is scanned, then up to pages - 1
       others from the site's sitemap (or, with none, its menu), one per section.
-  202 {"id": "<uuid>", "status": "queued", "check": null | "<uuid>"}
+  202 {"id": "<uuid>", "status": "queued", "check": null | "<uuid>", "cached": null}
       (id is the url's own audit; check is set when pages is above 1)
-  200 the same body, when the same URL was scanned (or checked, with the same pages) in the last hour (cache)
+  200 the same body, when the same URL was scanned (or checked, with the same pages) in the last hour (cache),
+      with "cached": {"ageSeconds": 720, "scanAgainSeconds": 2880}: how long ago that was asked for, and how
+      long until the same address starts a new one. "status" is the scan's, or the check's: "done" only once
+      every page of it has finished
   400 {"error": "invalid-url" | "blocked-address" | "invalid-pages", "message": "..."}
   403 {"error": "bot-check-failed", "message": "..."}
       (the bot check is on and the token is missing, refused, or Cloudflare can't be asked)
@@ -242,6 +245,7 @@ POST /v1/audits          {"url": "https://example.com/", "turnstileToken": "..."
   429 {"error": "rate-limited", "message": "...", "limit": "address" | "site" | "daily" | "busy"},
       with Retry-After ("busy": the scanner's queue is full)
 Any /v1 path
+  429 the POST's, "address": more than 600 requests in a minute from this address
   503 {"error": "unavailable", "message": "..."}  (the service is up but its database isn't)
 GET /v1/audits/{id}
   200 {"id", "url", "status": "queued" | "running" | "done" | "failed",
@@ -252,8 +256,11 @@ GET /v1/audits/{id}
        "screenshot": null | "/v1/audits/{id}/screenshot",
        "reflowScreenshot": null | "/v1/audits/{id}/screenshot-320"}
   404 {"error": "not-found", "message": "..."}
+  429 the POST's, once there is a report: too much has been sent this hour, to this address
+      ("address") or to everyone ("busy")
 GET /v1/audits/{id}/screenshot        image/jpeg
 GET /v1/audits/{id}/screenshot-320    image/jpeg: the reflow check's, the page 320 CSS pixels wide
+  429 the same, or more than 30 a minute from this address
 GET /v1/checks/{id}
   200 {"id", "url", "pages": 2-5, "status": "running" | "done", "createdAt",
        "foundIn": null | "sitemap" | "menu" | "none" | "unread"  (null until the url's scan has
@@ -302,18 +309,21 @@ GET /v1/checks/{id}
   - Chromium's request routing does not see redirect hops, so the worker fetches every request
     itself with redirects off and checks each hop. It also checks the address each fetch really
     connected to, so a rebound name's answer never reaches the page;
-  - WebSockets are checked, service workers blocked, WebRTC may send no UDP, downloads refused,
-    dialogs dismissed, popups closed, at most 10 redirects, and size limits;
+  - WebSockets are checked, service workers and shared workers blocked, WebRTC may send no UDP,
+    downloads refused, dialogs dismissed, popups closed, at most 10 redirects, and limits on the
+    number of requests and on what they send and load;
   - the rate limit is per client in Postgres (10 per 10 minutes, cached answers free), with
     `X-Forwarded-For` read by a configured number of trusted proxies (default: not at all).
     Tightened 24 November 2026: per address 3 an hour and 10 a day, per site 5 a day, everyone together 75 a day, a cache of an
-    hour, a bot check (Cloudflare Turnstile) and a cap on the request's size;
+    hour, a bot check (Cloudflare Turnstile) and a cap on the request's size. Raised 9 December 2026, with checks of up to
+    5 pages: per site 10 a day, everyone together 150 a day and 2,000 a month (today's: `service/README.md`, "Limits");
   - at most `probe.worker.max-running` audits run across all workers, `max-browsers` per worker,
     and with `probe.api.max-queued` audits waiting new ones get the contract's 429 (no new code).
 - **Known gaps, closed by the egress proxy (S3):**
   - DNS rebinding: the worker sees the connected address only after the request was sent;
-  - a WebSocket opened inside a dedicated worker is not seen by Playwright. Today only Chromium's
-    own Local Network Access check stops it (tested);
+  - where a WebSocket opened inside a dedicated worker goes can't be checked, only how many there
+    are and how much they move (past the limits, the scan is stopped). Before the proxy, only
+    Chromium's own Local Network Access check kept them off private addresses (tested);
   - connections no request interception sees: `<link rel=preconnect>` (TCP only, no request),
     WebTransport.
   **No public URL until the proxy is in place.**

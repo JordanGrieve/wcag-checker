@@ -9,16 +9,18 @@
 import type { ReactNode, RefObject } from "react";
 import { frameLabel, isWebAddress, reportSource, reportTitle } from "@/lib/overview";
 import type { Report } from "@/lib/report";
-import { formatScanDate } from "@/lib/words";
+import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
 import { CopyLinkButton } from "./CopyButton";
+import { ScanTime } from "./ScanTime";
 import { Button } from "./ui/Button";
+import { useImageFailed } from "./useImageFailed";
 
 interface Props {
   report: Report;
   pageKey: string;
   imageUrl: string | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  /** More buttons after Copy link and Save as PDF (a hosted scan's Download report and Scan again). */
+  /** More buttons after Copy link and Save as PDF (a hosted scan's Scan again). */
   actions?: ReactNode;
 }
 
@@ -27,7 +29,8 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
   const c = report.conditions;
   const title = reportTitle(report);
   const shot = report.evidence !== null && imageUrl !== null;
-  const classes = ["report-band", "band-white", "report-band-full", shot ? "has-shot" : "no-shot"];
+  const { failed: imageFailed, image: screenshot } = useImageFailed(imageUrl);
+  const classes = ["report-band", "report-band-full", ...(shot ? ["has-shot"] : [])];
   return (
     <header className={classes.join(" ")} data-testid="report-band">
       <div className="report-band-inner page" data-lift>
@@ -42,9 +45,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
             {isWebAddress(target.finalUrl) && (
               <a className="address-open" href={target.finalUrl}>
                 Open<span className="visually-hidden"> the scanned page</span>
-                <span className="address-arrow" aria-hidden="true">
-                  {" ↗"}
-                </span>
+                <span aria-hidden="true">{" ↗"}</span>
               </a>
             )}
           </p>
@@ -56,7 +57,7 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
         </div>
         <ul className="band-pills" aria-label="How it was scanned">
           <li>
-            <time dateTime={target.scannedAt}>{formatScanDate(target.scannedAt)}</time>
+            <ScanTime at={target.scannedAt} />
           </li>
           <li>{c.browser}</li>
           <li>
@@ -76,12 +77,18 @@ export function ReportHeader({ report, pageKey, imageUrl, headingRef, actions }:
               <span className="shot-dot" />
               <span className="shot-host">{frameLabel(target.finalUrl)}</span>
             </div>
-            {/* A plain img: the screenshot is a local file, an object URL or the scanner's own address. */}
-            <img
-              className="shot-image"
-              src={imageUrl}
-              alt={`Screenshot of ${title} taken by the scan: the top of the page, as WCAG Checker saw it.`}
-            />
+            {imageFailed ? (
+              // In the picture's own space, so the page doesn't move under anyone reading it.
+              <p className="shot-missing">{SCREENSHOT_NOT_LOADED}</p>
+            ) : (
+              // A plain img: the screenshot is a local file, an object URL or the scanner's own address.
+              <img
+                {...screenshot}
+                className="shot-image"
+                src={imageUrl}
+                alt={`Screenshot of ${title} taken by the scan: the top of the page, as WCAG Checker saw it.`}
+              />
+            )}
           </figure>
         )}
       </div>
@@ -97,15 +104,14 @@ export function CompactReportHeader({ report, headingRef, actions }: Omit<Props,
   const target = report.target;
   const c = report.conditions;
   return (
-    <header className="report-band band-white report-band-compact" data-testid="report-band">
+    <header className="report-band report-band-compact" data-testid="report-band">
       <div className="report-band-inner page" data-lift>
         <div className="band-line">
           <h2 id="report-heading" ref={headingRef} tabIndex={-1} className="band-title">
             {reportTitle(report)}
           </h2>
           <p className="band-facts">
-            Scanned <time dateTime={target.scannedAt}>{formatScanDate(target.scannedAt)}</time> · {c.viewportWidth}×
-            {c.viewportHeight}
+            Scanned <ScanTime at={target.scannedAt} /> · {c.viewportWidth}×{c.viewportHeight}
             <span className="visually-hidden"> CSS pixels</span>
           </p>
           <ReportActions>{actions}</ReportActions>

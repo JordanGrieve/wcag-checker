@@ -4,6 +4,30 @@ What a screen reader said on this site, step by step, newest first. How to run o
 ENGINEERING.md §6. An automated scan can't show a page is accessible, and neither can one pass
 with one screen reader: this is what was heard, not a verdict on the site.
 
+## 1 January 2027, before releasing the site review's fixes: NVDA 2026.3.2 with Chromium 161 on Windows 11
+
+**How.** Run by an agent on `out-scan/` built from `staging` at `128f4c0` (PR #174). All 27 steps
+ran with no errors. Another window took the foreground during the first two, so those and the third
+were run again on their own; the results below are from that second run.
+
+| Step | What NVDA said (shortened) | Against what a person should hear |
+|---|---|---|
+| The page opens; the skip link, then Tab | "Skip to main content, same page, link"; Enter: the h1, "heading, level 1"; Tab: "Scan a page, form landmark", then the address field with its hint | As expected |
+| The scan box, sent empty | "Enter the address of the page to scan." | As expected |
+| The scan box, sent with "not a url" | "Starting the scan.", then "Enter the address of a web page, starting with https://." | As expected. "Starting the scan." comes first, as the box stays busy until the scanner answers |
+| A scan from start to report | "Starting the scan."; "Now: Queued.", "Starting browser.", "Loading page.", "Measuring.", once each; then the report's h1 | As expected |
+| A scan that fails | The same stages, then "The scan didn’t finish", why, level 1. Tab: "Scan a different address, link", "Scan again, button", "What the scanner said, button, collapsed"; Enter: "expanded" | As expected |
+| What to fix first, line by line | "Clears 1 failure", with its space | As expected: the fix of 26 December, heard for the first time |
+
+The other steps were read through for anything new that sounded wrong, and nothing was found.
+
+**Still so:** the dropped space in a scan's steps ("Queued(done)"); the problem under the scan box
+read twice when focus is in it; a failed scan opened from its link read before its result is there.
+
+**Not covered:** what #174 added that the script has no step for (an earlier scan given again within
+the hour, a screenshot that can't be loaded, the notice that scanning is closed), VoiceOver, a
+phone's own screen reader, NVDA's Elements List, and a person's own ears.
+
 ## 26 December 2026, after the report's phone changes: NVDA 2026.3.2 with Chromium 161 on Windows 11
 
 **How.** Run once by an agent on `out-scan/` built from `feature/mobile-report-spacing` (9f82004),

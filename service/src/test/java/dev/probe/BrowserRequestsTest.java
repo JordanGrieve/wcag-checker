@@ -64,11 +64,13 @@ class BrowserRequestsTest {
     /**
      * Each way a page can make a request to a private address. The kinds are in escape.html.
      * A dedicated worker's fetch is included: Chromium routes it through the context too. A
-     * dedicated worker's WebSocket is not; see the next test.
+     * dedicated worker's WebSocket is not; see the next test. A shared worker's fetches aren't
+     * routed either, so hosted scans have no shared workers.
      */
     @ParameterizedTest
     @ValueSource(strings = {"image", "image-redirect", "iframe", "iframe-redirect", "script", "stylesheet", "fetch",
-        "fetch-redirect", "xhr", "beacon", "event-source", "popup", "websocket", "worker-fetch", "service-worker"})
+        "fetch-redirect", "xhr", "beacon", "event-source", "popup", "websocket", "worker-fetch", "shared-worker-fetch",
+        "service-worker"})
     void aPageCannotReachAPrivateAddress(String kind) {
         String result = loader.withPage(escape(kind), LIMIT, gate, stage -> { }, page -> String.valueOf(page.evaluate("window.done")));
 
@@ -162,6 +164,26 @@ class BrowserRequestsTest {
         String where = loader.withPage(url, LIMIT, gate, stage -> { }, page -> page.title() + " at " + page.url());
 
         assertThat(where).isEqualTo("Probe test page at " + PageServer.url("/pages/titled.html"));
+    }
+
+    /**
+     * An address can hold characters a browser sends as they are and java.net.URI refuses
+     * ("|", "{", a lone "%"): in a file's own address, in a redirect to it, and in the page's.
+     */
+    @Test
+    void addressesWithCharactersOnlyBrowsersAllowAreLoaded() {
+        String odd = "/pages/titled.html?family=Lato|Lora&t={x}^`&off=100%";
+        URI start = URI.create(PageServer.url("/redirect?to=" + encode(PageServer.url(odd))));
+
+        String result = loader.withPage(start, LIMIT, gate, stage -> { }, page -> page.evaluate("""
+                async (urls) => {
+                  const seen = [document.title];
+                  for (const url of urls) seen.push((await fetch(url)).status);
+                  return seen.join(' ');
+                }""", List.of(odd, "/redirect?to=" + encode(odd))).toString());
+
+        // 400 is the test server's own answer: the JDK's HTTP server reads addresses with URI too.
+        assertThat(result).isEqualTo("Probe test page 400 200");
     }
 
     /**

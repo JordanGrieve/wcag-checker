@@ -10,6 +10,7 @@
 #
 #   deploy/gcp/14-cost-stop.sh <billing-account-id>   set it up (safe to run again)
 #   deploy/gcp/14-cost-stop.sh --reopen               give the public access back, after a stop
+#                                                     (not while a tripwire's alert is still open)
 #
 # The function's service account may read and change who can call the API, and nothing else: a
 # custom role with those three permissions, on the probe-api service only, plus what Eventarc
@@ -28,7 +29,29 @@ ROLE_ID="probeApiCloser"
 ROLE="projects/$PROJECT_ID/roles/$ROLE_ID"
 ROLE_PERMISSIONS="run.services.get,run.services.getIamPolicy,run.services.setIamPolicy"
 
+# The tripwires (step 15) whose alert is open now, one name a line. Fails if they can't be read.
+open_tripwires() {
+  local alerts
+  alerts=$(rest GET "$MONITORING/alerts?filter=state%3DOPEN&pageSize=1000") || return 1
+  # Nothing found is an answer here, not a failure.
+  grep -o '"displayName": *"probe-tripwire[^"]*"' <<< "$alerts" | sed 's/.*: *"\(.*\)"/\1/' | sort -u || true
+}
+
 if [ "${1:-}" = "--reopen" ]; then
+  # A tripwire can't fire while its alert is open: Cloud Monitoring keeps one alert open for each,
+  # and tells the cost stop when it opens, not again. So a flood that came back after reopening
+  # would run on with nothing to stop it until the alert had closed.
+  open=$(open_tripwires) || {
+    echo "Couldn't read which alerts are open, so the API stays closed. Try again." >&2
+    exit 1
+  }
+  if [ -n "$open" ]; then
+    echo "The API stays closed. Still open in Cloud Monitoring, and unable to fire again until closed:" >&2
+    while IFS= read -r name; do echo "  $name" >&2; done <<< "$open"
+    echo "Find out what set it off. The alert closes by itself, within two hours of the last of it;" >&2
+    echo "then run this again. (Not by snoozing or deleting the policy: that switches the tripwire off.)" >&2
+    exit 1
+  fi
   gcloud run services add-iam-policy-binding "$API" --project="$PROJECT_ID" --region="$REGION" \
     --member=allUsers --role=roles/run.invoker > /dev/null
   echo "The API is open to the public again."

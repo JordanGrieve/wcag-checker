@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { checkReport, parseReportText, SUPPORTED_SCHEMA_VERSION } from "@/lib/report";
+import { checkReport, SUPPORTED_SCHEMA_VERSION } from "@/lib/report";
 import { FIXTURE_NAMES, fixtureJson, fixtureText } from "../fixtures";
 
 const schema = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../../schema/report.schema.json", import.meta.url)), "utf-8"),
 ) as { properties: { schemaVersion: { const: number } }; required: string[] };
 
-describe("parseReportText", () => {
+describe("checkReport", () => {
   it.each(FIXTURE_NAMES)("reads the engine's %s fixture", (name) => {
-    const result = parseReportText(fixtureText(name), `${name}.json`);
+    const result = checkReport(JSON.parse(fixtureText(name)), `${name}.json`);
     expect(result).toEqual({ ok: true, report: fixtureJson(name) });
   });
 
@@ -111,18 +111,11 @@ describe("parseReportText", () => {
   });
 
   it("says a JSON file that isn't a report isn't one", () => {
-    expect(parseReportText('{"name": "my-package"}', "package.json")).toEqual({
+    expect(checkReport({ name: "my-package" }, "package.json")).toEqual({
       ok: false,
       message: "package.json doesn't look like a WCAG Checker report: it has no report format version.",
     });
-    expect(parseReportText("[1, 2]", "list.json")).toMatchObject({ ok: false });
-  });
-
-  it("says when the file isn't JSON at all", () => {
-    expect(parseReportText("{ not json", "broken.json")).toEqual({
-      ok: false,
-      message: expect.stringContaining("broken.json isn't valid JSON"),
-    });
+    expect(checkReport([1, 2], "list.json")).toMatchObject({ ok: false });
   });
 
   it("names the fields a cut-short report is missing", () => {

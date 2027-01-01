@@ -17,8 +17,9 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { checkTotals, fetchCheckPages, mergeFixes, type CheckPage as CheckPageResult, type SiteFix } from "@/lib/check";
 import { EXAMPLE_PATH, checkHref, permalinkHref } from "@/lib/links";
 import { frameLabel, overviewSentence, shownAddress } from "@/lib/overview";
-import { failureCode, getCheck, type Check, type CheckAudit } from "@/lib/scan-api";
+import { failureCode, getCheck, type Check, type CheckAudit, type NoAnswer } from "@/lib/scan-api";
 import { pollCheck } from "@/lib/scan-poll";
+import { SCAN_CLOSED, type ScanClosed } from "@/lib/scan-status";
 import {
   CHECK_GAVE_UP,
   CHECK_HEADINGS,
@@ -42,9 +43,11 @@ import {
   plural,
   pluralWord,
   stoppedByText,
+  viewLimitedText,
 } from "@/lib/words";
 import { FixSamples } from "./FixSamples";
 import { ScanBand, ScanCount } from "./ScanBand";
+import { ScansClosed } from "./ScansClosed";
 import { useDocumentTitle } from "./useDocumentTitle";
 import { Button, ButtonLink } from "./ui/Button";
 import { Pause } from "./ui/Pause";
@@ -58,13 +61,18 @@ type State =
   /** Every page is finished: their reports are being fetched. */
   | { kind: "fetching"; check: Check }
   | { kind: "done"; check: Check; pages: CheckPageResult[] }
-  | { kind: "not-found" }
-  | { kind: "unreachable" }
-  | { kind: "unavailable" }
-  | { kind: "gave-up" }
-  | { kind: "unexpected"; status: number };
+  | NoAnswer
+  | { kind: "gave-up" };
 
-export function CheckPage({ api }: { api: string | null }) {
+export function CheckPage({
+  api,
+  closed = SCAN_CLOSED,
+}: {
+  api: string | null;
+  /** Why there is no `api`, when the scanner is shut for now rather than not open yet. */
+  closed?: ScanClosed | null;
+}) {
+  if (closed !== null) return <ScansClosed closed={closed} />;
   if (api === null) {
     return (
       <ScanBand>
@@ -293,6 +301,13 @@ function Body({ state, id, onTryAgain }: { state: State; id: string; onTryAgain:
           <LinkedSentence words={CHECK_SENTENCES.scannerUnavailable} href={EXAMPLE_PATH} />
         </Unavailable>
       );
+    case "rate-limited":
+      return (
+        <Unavailable action={<Button onClick={onTryAgain}>Try again</Button>}>
+          {viewLimitedText(state.retryAfterSeconds, state.limit)}{" "}
+          <SiteLink href={EXAMPLE_PATH}>see an example report</SiteLink>.
+        </Unavailable>
+      );
     case "gave-up":
       return <Unavailable action={<Button onClick={onTryAgain}>Check again</Button>}>{CHECK_GAVE_UP}</Unavailable>;
     case "unexpected":
@@ -316,7 +331,7 @@ function isFinished(page: CheckAudit): boolean {
  */
 function PageList({ pages }: { pages: readonly CheckAudit[] }) {
   return (
-    <ol className="scan-steps check-pages" aria-label="Pages">
+    <ol className="scan-steps" aria-label="Pages">
       {pages.map((page) => {
         const look =
           page.status === "done"
@@ -376,7 +391,7 @@ function Overview({
                 <strong className="url">{shownAddress(check.url)}</strong>.{" "}
                 {checkCountedText(totals.pages, pages.length)}
               </p>
-              {totals.pages > 0 && <p className="check-sentence">{overviewSentence(totals)}</p>}
+              {totals.pages > 0 && <p>{overviewSentence(totals)}</p>}
               {stopped !== null && <p>{stopped}</p>}
             </div>
             {/* What every report says it is not (HANDOFF §10): the pages' reports each carry it, and so does their overview. */}
@@ -593,7 +608,7 @@ function SiteFixes({ fixes, pagesRead }: { fixes: SiteFix[]; pagesRead: number }
                   <li key={page.id}>
                     <SiteLink href={permalinkHref(page.id, "fix-first")} className="check-fix-page">
                       <span className="url">{shownAddress(page.url)}</span>{" "}
-                      <span className="check-fix-count">({plural(page.failures, "failure", "failures")})</span>
+                      <span>({plural(page.failures, "failure", "failures")})</span>
                     </SiteLink>
                   </li>
                 ))}

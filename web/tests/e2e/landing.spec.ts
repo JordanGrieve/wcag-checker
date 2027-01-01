@@ -145,8 +145,13 @@ test.describe("landing page", () => {
     await page.goto("/");
     const agent = page.getByRole("region", { name: "Hand the fixes to your coding agent" });
     const shown = await agent.locator("pre").innerText();
-    const whole = agentPrompt(fixtureJson("audit"));
-    expect(shown).toContain("# Fix the accessibility problems found on Demo page");
+    // The bundled example has a title of its own (lib/example.ts).
+    const report = fixtureJson("audit");
+    const whole = agentPrompt({ ...report, target: { ...report.target, title: "Demo page" } });
+    expect(shown).toContain("# Fix the accessibility problems found on this page");
+    expect(shown).toContain("- **Page title:** `Demo page`");
+    // It ends on a step, not on the heading over the steps.
+    expect(shown.split("\n").at(-1)).toMatch(/^1\. /);
     for (const line of shown.split("\n").slice(1)) expect(whole).toContain(line);
     await agent.getByRole("link", { name: "See the whole prompt in the example report" }).click();
     await expect(page).toHaveURL(/\/example\/$/);

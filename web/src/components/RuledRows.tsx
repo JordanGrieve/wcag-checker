@@ -1,5 +1,5 @@
-// Short titled facts told apart by lines, each with a link when there is more to read: the
-// privacy page's and the accessibility statement's lists.
+// Short titled facts told apart by lines, each with a link when there is more to read: the lists on
+// the privacy page, the accessibility statement and the overlays page.
 import type { ReactNode } from "react";
 import { SiteLink } from "./ui/SiteLink";
 

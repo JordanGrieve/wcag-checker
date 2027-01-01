@@ -1,6 +1,7 @@
 package dev.probe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.probe.audit.PageAudit;
 import dev.probe.browser.PageLoader;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -40,7 +42,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.unit.DataSize;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * The queue and the worker against a real Postgres: claims under contention, leases running
@@ -331,7 +339,7 @@ class AuditQueueTest {
         assertThat(audit.failureMessage()).isEqualTo(
                 "The page didn't finish loading and measuring within 5 seconds, so the scan was stopped.");
         assertThat(audit.stage()).isNull();
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
     }
 
     /**
@@ -375,7 +383,7 @@ class AuditQueueTest {
         assertThat(audit.status()).isEqualTo("failed");
         assertThat(audit.failureCode()).isEqualTo("blocked-address");
         assertThat(audit.failureMessage()).isEqualTo("10.0.0.1 points to a private address, which WCAG Checker doesn't scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
         assertThat(audit.hasScreenshot()).isFalse();
     }
 
@@ -409,6 +417,148 @@ class AuditQueueTest {
     }
 
     /**
+     * An error met while scanning can quote the page in its message. The log says which audit
+     * failed, what kind of error it was and where, and never what the page said.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailuresLogLineNeverQuotesThePage(CapturedOutput output) {
+        JsonMapper quotesThePage = JsonMapper.builder().addModule(new SimpleModule().addSerializer(String.class,
+                new StdSerializer<String>(String.class) {
+                    @Override
+                    public void serialize(String value, JsonGenerator to, SerializationContext context) {
+                        throw new IllegalStateException("can't write probe-page-text");
+                    }
+                })).build();
+        UUID id = jobs.insert(PageServer.url("/pages/titled.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, quotesThePage, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().failureCode()).isEqualTo("internal");
+        assertThat(output.getAll())
+                .contains("Audit " + id + " failed")
+                .contains("java.lang.IllegalStateException")
+                .contains("AuditWorker.store")
+                .doesNotContain("probe-page-text");
+    }
+
+    /** An error the page's own script throws at Probe is in the page's words, and as long as it likes. */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    @ExtendWith(OutputCaptureExtension.class)
+    void anErrorThePageThrowsIsLoggedWithoutItsWords(CapturedOutput output) {
+        UUID id = jobs.insert(PageServer.url("/pages/throws.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().failureCode()).isEqualTo("internal");
+        assertThat(output.getAll())
+                .contains("Audit " + id + " failed while MEASURING")
+                .contains("com.microsoft.playwright.PlaywrightException: Error")
+                .doesNotContain("probe-page-text");
+    }
+
+    /**
+     * Postgres adds to an error the part of the JSON it was reading, which is the page's text. The
+     * driver is told to leave it out (logServerErrorDetail), so no message carries it anywhere.
+     */
+    @Test
+    void theDatabasesErrorsDontQuoteWhatTheyWereSent() {
+        jobs.insert("https://unstorable.test/");
+        AuditJobs.Claim claim = jobs.claim().orElseThrow();
+
+        assertThatThrownBy(() -> jobs.finish(claim, "{\"text\": \"probe-page-text\" oops}", null))
+                .hasStackTraceContaining("invalid input syntax for type json")
+                .satisfies(e -> assertThat(e).extracting(Throwables::getStackTrace).asString()
+                        .doesNotContain("probe-page-text"));
+    }
+
+    /**
+     * A page can't make its own report heavy: a very long title, id or name is cut or left out,
+     * not copied into every finding. Before December 2026 this page's report was over 6 MB.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aPageCannotMakeItsOwnReportHuge() {
+        UUID id = jobs.insert(PageServer.url("/pages/heavy.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        JsonNode report = json.readTree(jobs.report(id).orElseThrow());
+        assertThat(report.at("/target/title").asString()).startsWith("Heavy page ttt").endsWith("t…").hasSize(301);
+        assertThat(report.at("/summary/failed").asInt()).as("the faint texts are still found").isEqualTo(30);
+        assertThat(report.at("/failed/0/selector").asString()).isEqualTo("html > body > main > div > p:nth-of-type(1)");
+        assertThat(report.at("/failed/0/fixes")).as("and still fixed, so their selectors find them").isNotEmpty();
+        assertThat(jobs.find(id).orElseThrow().reportBytes()).isLessThan(300_000);
+    }
+
+    /**
+     * Text a report quotes can hold a U+0000, which a page's script can put anywhere and Postgres
+     * can't store, and emoji, which a probe that cuts a long text short can cut in half. Neither
+     * may cost the page its report, and half an emoji isn't kept: it would come back as "?".
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aReportThatQuotesOddCharactersIsStored() {
+        UUID id = jobs.insert(PageServer.url("/pages/odd-characters.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        assertThat(jobs.find(id).orElseThrow().status()).isEqualTo("done");
+        String stored = jobs.report(id).orElseThrow();
+        assertThat(json.readTree(stored).at("/target/title").asString()).startsWith("Odd characters 😀").endsWith("😀…");
+        assertThat(stored).contains("Before�after").contains("A�link").contains("😀…").doesNotContain("?…")
+                .as("a backslash and the rest, written out in the page").contains("Written \\\\u0000 out");
+    }
+
+    /**
+     * The backstop for whatever else makes a report too big to keep (probe.worker.max-report): the
+     * audit fails, saying so, and isn't tried again, as it would only come out the same.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aReportTooBigToKeepFailsTheAuditOnce() {
+        UUID id = jobs.insert(PageServer.url("/pages/titled.html"));
+        new AuditWorker(jobs, guard, pageLoader, pageAudit, json, Duration.ofSeconds(60), 1, false, null,
+                DataSize.ofKilobytes(2)).drain();
+
+        AuditJobs.Audit audit = jobs.find(id).orElseThrow();
+        assertThat(audit.status()).isEqualTo("failed");
+        assertThat(audit.attemptCount()).isEqualTo(1);
+        assertThat(audit.failureCode()).isEqualTo("internal");
+        assertThat(audit.failureMessage())
+                .matches("This page's report came to \\d+ KB, more than the scanner keeps \\(2 KB\\)\\.");
+        assertThat(audit.reportBytes()).isNull();
+    }
+
+    /**
+     * Files the scan's own rules and limits kept from the page are counted in its report, since it
+     * was measured without them. A file whose site doesn't exist isn't: nobody's browser gets it.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void theReportSaysHowManyFilesThePageWasMeasuredWithout() {
+        UUID id = jobs.insert(PageServer.url("/pages/stopped-requests.html"));
+        PageLoader small = new PageLoader(PageLoader.Limits.DEFAULT.withRequests(400, 3));
+        new AuditWorker(jobs, guard, small, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        JsonNode limitations = json.readTree(jobs.report(id).orElseThrow()).get("limitations");
+        assertThat(limitations).hasToString("[{\"kind\":\"stopped-request\",\"count\":3}]");
+    }
+
+    /** A page past a limit that ends its scan (its workers' WebSockets) fails, saying so, and isn't tried again. */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void aScanStoppedAtALimitFailsTheAuditOnce() {
+        UUID id = jobs.insert(PageServer.url("/pages/worker-sockets.html"));
+        PageLoader capped = new PageLoader(PageLoader.Limits.DEFAULT.withRequests(400, 10));
+        new AuditWorker(jobs, guard, capped, pageAudit, json, Duration.ofSeconds(60), 1).drain();
+
+        AuditJobs.Audit audit = jobs.find(id).orElseThrow();
+        assertThat(audit.status()).isEqualTo("failed");
+        assertThat(audit.attemptCount()).isEqualTo(1);
+        assertThat(audit.failureCode()).isEqualTo("load-failed");
+        assertThat(audit.failureMessage()).isEqualTo("The page's workers opened more than 10 WebSockets, so the scan was stopped.");
+    }
+
+    /**
      * DNS rebinding as the worker sees it when the egress proxy stops the connection: the name
      * was public when it was checked, the page then failed to load (the proxy's refusal reaches
      * the browser only as a failed fetch, always for https and sometimes for http), and the name
@@ -432,7 +582,7 @@ class AuditQueueTest {
         assertThat(audit.failureCode()).isEqualTo("blocked-address");
         assertThat(audit.failureMessage()).isEqualTo("The page couldn't be loaded, and rebind.invalid points to"
                 + " a private address, which WCAG Checker doesn't scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
     }
 
     /** A page that fails to load while its name stays public is still load-failed. */
@@ -470,7 +620,7 @@ class AuditQueueTest {
         assertThat(audit.failureCode()).isEqualTo("site-blocked");
         assertThat(audit.failureMessage()).isEqualTo("127.0.0.1 showed Cloudflare's bot check instead of its page,"
                 + " so there was nothing of the site's to scan.");
-        assertThat(audit.report()).isNull();
+        assertThat(audit.reportBytes()).isNull();
         assertThat(audit.hasScreenshot()).isFalse();
     }
 

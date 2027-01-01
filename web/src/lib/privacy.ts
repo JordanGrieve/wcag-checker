@@ -10,11 +10,19 @@ export const PRIVACY_CONTACT = "jordangrieve.dev@gmail.com";
 /** Days a scan's report and screenshots are kept (the service's probe.retention). */
 export const REPORT_KEPT_DAYS = 7;
 
-/** Days the rate limits' counts by address are kept (twice RateLimits.LONGEST_WINDOW). */
+/**
+ * Days the rate limits' counts by address are kept. The scanner deletes a count that began over
+ * a day ago (RateLimits.deleteEnded), on a clean-up that runs every 12 hours: a day and a half
+ * at most, or two days if one clean-up is missed.
+ */
 export const LIMIT_COUNTS_KEPT_DAYS = 2;
 
-/** Days Google Cloud keeps the scanner's logs (Cloud Logging's default, which nothing in deploy/ changes). */
+/**
+ * Days Google Cloud keeps the scanner's logs (Cloud Logging's default, which nothing in deploy/
+ * changes). Its default place too, "global": any of Google's data centres, so the page can't say
+ * London for them, as it does for the scanner and its database.
+ */
 export const LOGS_KEPT_DAYS = 30;
 
 /** When the page was last changed, as the page writes it. */
-export const PRIVACY_UPDATED_TEXT = "23 December 2026";
+export const PRIVACY_UPDATED_TEXT = "29 December 2026";

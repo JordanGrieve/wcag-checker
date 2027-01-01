@@ -84,7 +84,8 @@ export function Accordion({
                 {item.title}
               </button>
             </Heading>
-            <div id={panel} className="accordion-panel" hidden={!shown}>
+            {/* Inert too: it is drawn until the slide ends, and in Safari Tab went into it as it went. */}
+            <div id={panel} className="accordion-panel" hidden={!shown} inert={!shown}>
               <div className="accordion-body">
                 {bodies === "all" || !hydrated || seen.has(item.key) ? item.body : null}
               </div>

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { NumberedList } from "@/components/NumberedList";
 import { OverlayDemo } from "@/components/OverlayDemo";
+import { RuledRows } from "@/components/RuledRows";
 import { ButtonLink } from "@/components/ui/Button";
 import { EXAMPLE_PATH } from "@/lib/links";
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { OVERLAYS_PATH, SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 
 const TITLE = "Why we don’t recommend accessibility overlays and widgets";
@@ -64,7 +65,7 @@ const EVIDENCE: Evidence[] = [
   {
     figure: "European law",
     topic: "whether overlays meet it",
-    says: "Overlays don’t meet it, say the European Disability Forum and the IAAP.",
+    says: "Overlays don’t meet it, say the European Disability Forum (EDF) and the International Association of Accessibility Professionals (IAAP).",
     href: "https://www.edf-feph.org/publications/joint-statement-on-accessibility-overlays/",
     source: "EDF and IAAP joint statement, 2023",
   },
@@ -109,10 +110,9 @@ const STRUCTURED_DATA = {
 };
 
 // Wording as HANDOFF §10: no verdict about any page, no fear. The claims here are the sources',
-// each linked where it is made. NEXT_PUBLIC_PROBE_API is read at build time, written out in full
-// so Next.js can put its value in.
+// each linked where it is made.
 export default function Overlays() {
-  const scanOn = scanApiBase(process.env.NEXT_PUBLIC_PROBE_API) !== null;
+  const scanOn = SCAN_API !== null;
   return (
     <article aria-labelledby="overlays-heading">
       <script
@@ -139,14 +139,7 @@ export default function Overlays() {
           <h2 id="what-heading" data-lift>
             Why it doesn&rsquo;t work
           </h2>
-          <ul className="ruled">
-            {REASONS.map(({ title, detail }) => (
-              <li key={title}>
-                <h3>{title}</h3>
-                <p>{detail}</p>
-              </li>
-            ))}
-          </ul>
+          <RuledRows rows={REASONS} />
         </div>
       </section>
 

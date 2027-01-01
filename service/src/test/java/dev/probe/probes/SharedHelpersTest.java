@@ -54,13 +54,26 @@ class SharedHelpersTest {
                   shown: helpers.isShown(element),
                   expectHtml: element.dataset.expectHtml ?? null,
                   html: helpers.htmlOf(element),
+                  expectStarts: element.dataset.expectStarts ?? null,
+                  starts: [5, 6, 7].map((length) => helpers.cut(element.textContent, length)).join(' '),
                   outerHtml: element.outerHTML,
                 };
               });
             }
             """.formatted(KEY);
 
+    /** An element the page has taken out of itself since a probe saw it, at the top of what went and below it. */
+    private static final String READ_REMOVED = """
+            () => {
+              const helpers = window[Symbol.for('%s')];
+              const bar = document.createElement('div');
+              bar.append(document.createElement('p'), document.createElement('p'));
+              return [bar, bar.lastElementChild].map(helpers.selectorFor);
+            }
+            """.formatted(KEY);
+
     private static List<Map<String, Object>> cases;
+    private static Object removed;
 
     @BeforeAll
     @SuppressWarnings("unchecked") // evaluate returns plain lists and maps; READ_CASES's shape
@@ -70,9 +83,16 @@ class SharedHelpersTest {
             try (ProbeWorld world = ProbeWorld.open(p)) {
                 // shared.js is a function expression like a probe's, so the probe installer installs it.
                 world.evaluate(ProbeScripts.installer("shared.js", KEY));
+                removed = world.evaluate(READ_REMOVED);
                 return (List<Map<String, Object>>) world.evaluate(READ_CASES);
             }
         });
+    }
+
+    /** One probe that throws ends the whole scan, so an element that went is still given a name. */
+    @Test
+    void anElementThePageRemovedIsStillNamed() {
+        assertThat(removed).isEqualTo(List.of("html > div", "html > div > p:nth-of-type(2)"));
     }
 
     @TestFactory
@@ -86,6 +106,9 @@ class SharedHelpersTest {
             if (c.get("inShadowRoot").equals(false)) {
                 assertThat(c.get("findsOnlyIt")).as("the selector finds this element and no other").isEqualTo(true);
             }
+        }
+        if (c.get("expectStarts") != null) {
+            assertThat(c.get("starts")).as("cut").isEqualTo(c.get("expectStarts"));
         }
         if (c.get("expectShown") != null) {
             assertThat(c.get("shown")).as("isShown").isEqualTo(Boolean.parseBoolean((String) c.get("expectShown")));
@@ -104,7 +127,7 @@ class SharedHelpersTest {
     /** Without these, a page whose shadow roots didn't attach, or whose cases went, would pass. */
     @Test
     void thePageHasCasesOfEveryKind() {
-        assertThat(cases).as("cases inside shadow roots").filteredOn(c -> c.get("inShadowRoot").equals(true)).hasSize(3);
+        assertThat(cases).as("cases inside shadow roots").filteredOn(c -> c.get("inShadowRoot").equals(true)).hasSize(4);
         assertThat(cases).as("selector cases").filteredOn(c -> c.get("expectSelector") != null).hasSizeGreaterThan(8);
         assertThat(cases).as("isShown cases, each way")
                 .filteredOn(c -> c.get("expectShown") != null).extracting(c -> c.get("expectShown"))

@@ -11,7 +11,7 @@ import {
 import { ScanBox } from "@/components/ScanBox";
 import { examplePage } from "@/lib/example";
 import { EXAMPLE_PATH } from "@/lib/links";
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
@@ -66,14 +66,11 @@ function exampleToShow(): Example {
   return { report: page.report, href: EXAMPLE_PATH, imageUrl: page.imageUrl ?? "" };
 }
 
-// The landing page (FRONTEND-PLAN §5). Wording as HANDOFF §10: no verdict, no grade, no
-// fear. NEXT_PUBLIC_PROBE_API is read at build time; it is written out in full so Next.js
-// can put its value in.
+// The landing page (FRONTEND-PLAN §5). Wording as HANDOFF §10: no verdict, no grade, no fear.
 export default function Home() {
-  const api = scanApiBase(process.env.NEXT_PUBLIC_PROBE_API);
   const example = exampleToShow();
   return (
-    <div className="landing">
+    <>
       <script
         type="application/ld+json"
         // JSON.stringify can't close the script element itself: "<" is escaped below.
@@ -85,7 +82,7 @@ export default function Home() {
             Find what fails WCAG 2.2 on your page, and the change that fixes it.
           </h1>
           <div className="hero-columns" data-lift>
-            <ScanBox api={api} />
+            <ScanBox api={SCAN_API} />
             <p className="hero-lead">
               A free checker for WCAG 2.2, the Web Content Accessibility Guidelines. Colour contrast is measured from
               the pixels on screen, even where text sits on a picture. Every fix is tried in your page and measured
@@ -100,7 +97,7 @@ export default function Home() {
       <LimitsSection report={example.report} />
       <AgentSection example={example} />
       <FaqSection report={example.report} />
-      <FinalBand api={api} exampleHref={example.href} />
-    </div>
+      <FinalBand api={SCAN_API} exampleHref={example.href} />
+    </>
   );
 }

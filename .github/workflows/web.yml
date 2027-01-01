@@ -109,8 +109,8 @@ jobs:
 
       # A second build with NEXT_PUBLIC_PROBE_API pointing at the mock API
       # (scripts/mock-api.mjs, http://127.0.0.1:3199), into out-scan/. out/ stays the build
-      # without it, which is what ships until the hosted scanner is deployed (S3), so both states
-      # of the scan box are tested. Playwright starts the mock and serves both builds.
+      # without it, so both states of the scan box are tested: on, as the live site ships, and off,
+      # as when no scanner is set. Playwright starts the mock and serves both builds.
       - name: Build the static site with the hosted scan on, against the mock API
         run: npm run build:scan
 

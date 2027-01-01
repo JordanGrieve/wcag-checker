@@ -6,9 +6,10 @@
 // Like contrast.js, this file is one function expression returning an API object. It is
 // installed in the top frame only; AxeProbe.java walks the frames and calls axe directly there.
 // Both run in Probe's own world in each frame (ProbeWorld.java), out of the page's scripts' reach.
-() => {
-  /** Longest HTML snippet kept per element; the selector identifies it, this only helps read it. */
-  const MAX_HTML = 300;
+//
+// cut is probes/shared.js's, passed in as `shared`.
+(shared) => {
+  const { cut } = shared;
 
   /**
    * axe writes an element's location as a list: one entry per frame, and inside a shadow root
@@ -26,10 +27,9 @@
   }
 
   function nodeOf(node) {
-    const html = typeof node.html === 'string' ? node.html : '';
     return {
       selector: selectorOf(node.target),
-      html: html.length > MAX_HTML ? html.slice(0, MAX_HTML) + '…' : html,
+      html: cut(typeof node.html === 'string' ? node.html : ''),
       impact: node.impact ?? null,
       messages: messagesOf(node),
     };

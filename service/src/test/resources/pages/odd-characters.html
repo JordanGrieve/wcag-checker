@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Odd characters</title>
+    <style>
+      body { font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+      .faint { color: #aaa; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Text a page can hold and a report must still be stored with (AuditQueueTest):
+      - U+0000, which HTML never yields when it is parsed but a script can put anywhere, and the
+        same thing written out as JSON writes it, which is only text and must stay as it is;
+      - emoji, two characters each to JavaScript, where a probe cuts a long text short. Each
+        long text comes twice, the second one character further along, so that whichever length
+        a probe cuts at, one of the two is cut through the middle of an emoji.
+      All of it is faint, so the report quotes it.
+    -->
+    <main>
+      <h1>Odd characters</h1>
+      <p class="faint" id="nul">Before and after</p>
+      <p class="faint">Written \u0000 out</p>
+      <p class="faint" id="even"></p>
+      <p class="faint" id="odd"></p>
+      <p><a class="faint" id="link" href="#nul">A link</a></p>
+      <img id="picture" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="x" width="40" height="40">
+    </main>
+    <script>
+      const nul = String.fromCharCode(0);
+      const faces = String.fromCodePoint(0x1f600).repeat(400);
+      const byId = (id) => document.getElementById(id);
+      document.title = 'Odd characters ' + faces;
+      byId('nul').textContent = 'Before' + nul + 'after';
+      byId('even').textContent = faces;
+      byId('odd').textContent = 'x' + faces;
+      byId('link').textContent = 'A' + nul + 'link';
+      byId('link').className = 'faint a' + nul + 'b';
+      byId('picture').alt = 'x' + faces + nul;
+    </script>
+  </body>
+</html>

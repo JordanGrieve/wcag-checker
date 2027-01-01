@@ -2,6 +2,8 @@
 // plus turns into a minus; with reduced motion they open at once (2.3.3). Nothing slides as
 // the page loads: only once a question is used.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { endSlide, holdSlide, slideOver } from "../slides";
+import { started } from "../started";
 
 const question = (page: Page) =>
   page.getByRole("region", { name: "Before you scan" }).getByRole("heading", { level: 3 }).nth(1).getByRole("button");
@@ -11,6 +13,9 @@ async function answerOf(page: Page, button: Locator): Promise<Locator> {
 }
 
 const height = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().height);
+
+/** Firefox can't yet keep what is hidden on screen while it slides (a transition on "display"): it goes at once. */
+const slidesShut = (browserName: string) => browserName !== "firefox";
 
 /** The answer's question, with everything under it, as tall as it is drawn. */
 const itemHeight = (button: Locator) =>
@@ -81,7 +86,7 @@ for (const [what, path, width, name, list] of [
       await button.click();
       await expect.poll(() => moves(page)).toMatch(/clip-path|height|block-size/);
       await expect(page.locator(list)).toBeVisible();
-      await page.waitForTimeout(700);
+      await slideOver(page, list);
       await page.locator(list).evaluate((el) => el.removeAttribute("data-moves"));
 
       await button.click();
@@ -92,16 +97,21 @@ for (const [what, path, width, name, list] of [
       await page.close();
     });
 
-    test("keep focus in sight when Tab is pressed as they shut", async ({ browser }) => {
+    test("keep focus in sight when Tab is pressed as they shut", async ({ browser, browserName }) => {
       const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: "no-preference" });
       await page.goto(path);
+      await started(page);
       const button = page.getByRole("button", { name });
       await button.focus();
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(700);
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await holdSlide(page, list);
       await page.keyboard.press("Enter");
+      await expect(button).toHaveAttribute("aria-expanded", "false");
       await page.keyboard.press("Tab");
-      await page.waitForTimeout(700);
+      expect(await page.locator(list).isVisible(), "sliding shut as Tab is pressed").toBe(slidesShut(browserName));
+      await endSlide(page, list);
+      await expect(page.locator(list)).toBeHidden();
       await expect(page.locator(":focus")).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
       await page.close();
@@ -121,6 +131,28 @@ for (const [what, path, width, name, list] of [
     });
   });
 }
+
+// Its Copy buttons are drawn until the slide ends, so one that took focus would then take it away.
+test("a finding keeps focus in sight when Tab is pressed as it shuts", async ({ browser, browserName }) => {
+  const page = await browser.newPage({ reducedMotion: "no-preference" });
+  await page.goto("/example/?tab=failed");
+  const buttons = page.locator(".accordion-button");
+  // Only the first is open once React has started; before that they all are.
+  await expect(buttons.nth(1)).toHaveAttribute("aria-expanded", "false");
+  const button = buttons.first();
+  const body = await answerOf(page, button);
+  await holdSlide(page, ".accordion-panel");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Tab");
+  expect(await body.isVisible(), "sliding shut as Tab is pressed").toBe(slidesShut(browserName));
+  await endSlide(page, ".accordion-panel");
+  await expect(body).toBeHidden();
+  await expect(page.locator(":focus")).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await page.close();
+});
 
 test("opens an answer at once with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

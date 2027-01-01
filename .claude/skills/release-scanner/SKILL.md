@@ -63,7 +63,13 @@ API's side.
 - If the API answers **403 to everyone**, the cost stop has closed it (a budget or tripwire
   alert, `deploy/README.md` "What stops a bill running away"). Find out why before reopening:
   `bash deploy/gcp/14-cost-stop.sh --reopen` (that script isn't marked executable in git, so call
-  it through `bash` on macOS or Linux).
+  it through `bash` on macOS or Linux). It refuses while a tripwire's alert is still open, because
+  that tripwire couldn't fire again; `09-api-service.sh` opens the API too and doesn't check, so
+  don't deploy the API to get round it.
+- If the site says scanning is closed (`NEXT_PUBLIC_SCAN_CLOSED` is set in Vercel, `web/README.md`
+  "The hosted scan"), unset it and redeploy the site once `11-check.sh` is happy: the scan box is
+  switched off until then, so the check from the site comes after. Set it when the scanner will be
+  down for days.
 - Write down what is live (the commit, the image digest in `deploy/gcp/.last-image`, the API
   revision) in the PR or release note, so the next release knows what it replaces.
 

@@ -12,9 +12,17 @@ import { findingAnchor } from "@/lib/finding-key";
 import { REPORT_KEPT_DAYS } from "@/lib/privacy";
 import { OVERLAYS_PATH } from "@/lib/site";
 import type { ContrastFinding, HumanReview, Report } from "@/lib/report";
-import { SCAN_NOTICE, formatRatio, formatRequired, levelsWords, notTestedReason, pluralWord } from "@/lib/words";
+import {
+  SCAN_NOTICE,
+  formatRatio,
+  formatRequired,
+  levelsWords,
+  notTestedReason,
+  pluralWord,
+  quoted,
+} from "@/lib/words";
 import { Accordion, type AccordionItem } from "./Accordion";
-import { quoted } from "./Bits";
+
 import { CoverageTiles } from "./CoverageTiles";
 import { Crop } from "./Crop";
 import { Swatch } from "./Swatch";
@@ -194,8 +202,8 @@ export function LimitsSection({ report }: { report: Report }) {
   );
 }
 
-/** How many lines of the prompt the section shows: its heading, the counts and the first steps. */
-const PROMPT_LINES = 13;
+/** How many lines of the prompt the section shows: its heading, the counts and the first step. */
+const PROMPT_LINES = 14;
 
 export function AgentSection({ example }: { example: Example }) {
   // The prompt itself, its first lines: the page's address is left out, being the example's own file.

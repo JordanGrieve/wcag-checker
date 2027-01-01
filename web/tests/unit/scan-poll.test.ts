@@ -96,11 +96,12 @@ describe("pollAudit", () => {
     expect(updates.map((u) => (u.kind === "audit" ? u.audit.status : u.kind))).toEqual(["running", "done"]);
   });
 
-  it("stops for good once the audit failed, or isn't found, or the answer can't be read", async () => {
+  it("stops for good once the audit failed, or isn't found, or the answer can't be read, or the wait is long", async () => {
     for (const final of [
       audit("failed"),
       { kind: "not-found" } as const,
-      { kind: "unexpected", status: 500 } as const,
+      { kind: "unexpected", status: 200 } as const,
+      { kind: "rate-limited", limit: "address", retryAfterSeconds: 2400 } as const,
     ]) {
       const { asked, updates } = start([audit("queued"), final]);
       await vi.advanceTimersByTimeAsync(60_000);
@@ -148,6 +149,49 @@ describe("pollAudit", () => {
     const { updates } = start([audit("queued"), down, down, audit("queued"), down, down, audit("done")]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(updates.map((u) => (u.kind === "audit" ? u.audit.status : u.kind))).toEqual(["queued", "queued", "done"]);
+  });
+
+  // The database waking up, a new version of the service starting: over in seconds. The person has
+  // been watching their scan, which is still going, so one such answer must not end the wait.
+  const TROUBLE = [
+    { kind: "unavailable" } as const,
+    { kind: "unexpected", status: 500 } as const,
+    { kind: "rate-limited", limit: "address", retryAfterSeconds: 1 } as const,
+  ];
+
+  it("asks again when the service has trouble while a scan is watched, and says nothing if it gets over it", async () => {
+    for (const trouble of TROUBLE) {
+      const { asked, updates } = start([audit("queued"), trouble, trouble, audit("done")]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(asked).toEqual([0, 1000, 1000 + NETWORK_RETRY_MS, 1000 + NETWORK_RETRY_MS * 3]);
+      expect(updates.map((u) => (u.kind === "audit" ? u.audit.status : u.kind))).toEqual(["queued", "done"]);
+    }
+  });
+
+  it("says what the trouble is after three answers in a row with it, whatever each one was", async () => {
+    const { asked, updates } = start([audit("queued"), { kind: "unreachable" }, ...TROUBLE.slice(0, 2)]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toHaveLength(1 + MAX_NETWORK_FAILURES);
+    expect(updates.slice(1)).toEqual([{ kind: "unexpected", status: 500 }]);
+  });
+
+  it("says so at once when the first answer is trouble: nobody has been waiting, and they can try again", async () => {
+    for (const trouble of TROUBLE) {
+      const { asked, updates } = start([trouble]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(asked).toEqual([0]);
+      expect(updates).toEqual([trouble]);
+    }
+  });
+
+  it("waits as long as a limit asks before asking again, up to a minute", async () => {
+    const { asked } = start([
+      audit("queued"),
+      { kind: "rate-limited", limit: "address", retryAfterSeconds: 45 },
+      audit("done"),
+    ]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(asked).toEqual([0, 1000, 46_000]);
   });
 
   it("gives up after ten minutes of an audit that never finishes", async () => {
@@ -251,7 +295,7 @@ describe("pollCheck", () => {
   });
 
   it("stops for good on not found or an answer it can't read, and calls the service unreachable after three failures", async () => {
-    for (const final of [{ kind: "not-found" } as const, { kind: "unexpected", status: 500 } as const]) {
+    for (const final of [{ kind: "not-found" } as const, { kind: "unexpected", status: 200 } as const]) {
       const { asked, updates } = startCheck([check("running", [["queued", null]]), final]);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(asked).toHaveLength(2);
@@ -261,6 +305,16 @@ describe("pollCheck", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(down.asked).toEqual([0, NETWORK_RETRY_MS, NETWORK_RETRY_MS * 3]);
     expect(down.updates).toEqual([{ kind: "unreachable" }]);
+  });
+
+  it("asks again when the service has trouble while a check is watched", async () => {
+    const { updates } = startCheck([
+      check("running", [["queued", null]]),
+      { kind: "unavailable" },
+      check("done", [["done", null]]),
+    ]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(updates.map((u) => u.kind)).toEqual(["check", "check"]);
   });
 
   it("waits twenty minutes, longer than for one page, before giving up on a check that never finishes", async () => {

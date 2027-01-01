@@ -2,6 +2,7 @@
 // usable from end to end with the keyboard, and sound HTML underneath. Each page goes through the
 // same checks, so a new page is held to them by being listed (pages.ts).
 import { expect, test, type Page } from "@playwright/test";
+import { textsOf, unexplained } from "./abbreviations";
 import { contrast } from "./contrast";
 import { textColours } from "./ground";
 import { open, openEverything } from "./pages";
@@ -127,6 +128,8 @@ export function testEveryPage(pages: readonly string[]) {
           .filter(({ own, colour, ground, large }) => own && contrast(colour, ground) < (large ? 4.5 : 7))
           .map(({ text, colour, ground }) => `“${text}”: ${colour} on ${ground}`);
         expect(faint).toEqual([]);
+        // Every abbreviation is on the words page, or spelled out beside it (3.1.4).
+        expect(unexplained(await textsOf(page))).toEqual([]);
         // The title names the page, then the site (2.4.2).
         await expect(page).toHaveTitle(/WCAG Checker/);
       });
@@ -197,6 +200,13 @@ function problems(): string[] {
   }
   for (const el of document.querySelectorAll("a a, a button, button a, button button, label button")) {
     found.push(`a control inside a control: ${say(el)}`);
+  }
+  // A <time> is written as HTML allows: at most three digits of a second, and the engine gives up to nine.
+  for (const time of document.querySelectorAll("time")) {
+    const written = time.getAttribute("datetime") ?? time.textContent ?? "";
+    if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,3})?)?(Z|[+-]\d\d:\d\d))?$/.test(written)) {
+      found.push(`a time HTML can't read: ${say(time)}`);
+    }
   }
   // Two links with the same words go to the same place (2.4.9), wherever they are.
   const places = new Map<string, string>();

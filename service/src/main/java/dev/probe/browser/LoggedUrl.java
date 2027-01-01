@@ -10,8 +10,8 @@ import java.net.URISyntaxException;
  * read more widely than the audit itself (ENGINEERING.md §8). The site is enough to follow an
  * audit through the logs; its id finds the rest in the database.
  *
- * <p>It lives in {@code browser} because the page loader logs with it and {@code browser} may
- * import nothing else from Probe; the worker may import {@code browser}, so both use this one.
+ * <p>It lives in {@code browser} because the page loader logs with it; the worker may import
+ * {@code browser}, so both use this one.
  */
 public final class LoggedUrl {
 

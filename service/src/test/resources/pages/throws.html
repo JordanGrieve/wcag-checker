@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Throws</title>
+  <script>
+    // Some of Probe's scripts run in the page's own world, where the page can make what they call
+    // throw an error with any words in it, and any number of them.
+    document.querySelector = () => {
+      throw new Error('probe-page-text ' + 'a'.repeat(1e6));
+    };
+  </script>
+</head>
+<body>
+  <p>Text.</p>
+</body>
+</html>

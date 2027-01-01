@@ -7,6 +7,7 @@ import {
   entriesFor,
   findByAnchor,
   findingLevel,
+  findingSays,
   matches,
   notTestedByReason,
   notTestedMatches,
@@ -106,6 +107,29 @@ describe("findingLevel", () => {
   it("is the rule's own level for axe-core", () => {
     const report = fixtureJson("axe");
     expect(findingLevel({ kind: "rule", state: "needs-human", finding: report.axe!.needsHuman[0]! })).toBe("AAA");
+  });
+});
+
+describe("findingSays", () => {
+  const finding = fixtureJson("reflow").reflow!.failed[0]!;
+  const says = (messages: string[]) =>
+    findingSays({ kind: "rule", state: "failed", finding: { ...finding, messages } });
+
+  it("is the first thing the rule said", () => {
+    expect(finding.messages[0]).not.toBe("");
+    expect(says(finding.messages)).toBe(finding.messages[0]);
+  });
+
+  // It is a link's only words, and the report's schema allows a finding with no message.
+  it("is the rule's description when it said nothing, never empty", () => {
+    expect(finding.description).not.toBe("");
+    expect(says([])).toBe(finding.description);
+    expect(says(["", " "])).toBe(finding.description);
+  });
+
+  it("is what a contrast finding is about: its text", () => {
+    const grey = fixtureJson("audit").failed[0]!;
+    expect(findingSays({ kind: "contrast", state: "failed", finding: grey })).toContain(grey.text);
   });
 });
 

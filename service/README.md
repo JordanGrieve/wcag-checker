@@ -40,7 +40,7 @@ project-structure skill), and Docker.
 
    ```bash
    curl -s -X POST localhost:8080/v1/audits -H 'Content-Type: application/json' -d '{"url": "https://example.com/"}'
-   # {"id":"…","status":"queued","check":null}
+   # {"id":"…","status":"queued","check":null,"cached":null}
    curl -s localhost:8080/v1/audits/<id>              # poll until "status" is "done" or "failed"
    curl -s localhost:8080/v1/audits/<id>/screenshot -o shot.jpg
    ```
@@ -49,7 +49,7 @@ project-structure skill), and Docker.
 
    ```bash
    curl -s -X POST localhost:8080/v1/audits -H 'Content-Type: application/json' -d '{"url": "https://example.com/", "pages": 5}'
-   # {"id":"…","status":"queued","check":"<check>"}
+   # {"id":"…","status":"queued","check":"<check>","cached":null}
    curl -s localhost:8080/v1/checks/<check>           # poll until "status" is "done"; each page's report is at /v1/audits/<id>
    ```
 
@@ -118,6 +118,8 @@ local-use `64:ff9b:1::/48`, SIIT, 6to4, Teredo). Refused before any lookup: `loc
 `*.localhost` (Chromium answers those itself), user info (`http://example.com@10.0.0.1/`), IPv6
 zones, and any address not written as four plain decimal numbers (`2130706433`, `0177.0.0.1`,
 `0x7f.1`, `127.1`), because Chromium and Java read those differently. Only http(s) on 80 or 443.
+What a page asks for is judged by its scheme, host and port alone: its path may hold characters
+browsers send as they are and Java's `URI` refuses (`urls.WebUrl`).
 
 **Every request the browser makes** (`browser.RequestFilter`, `BrowserRequestsTest`). Chromium's
 request routing sees only the first request of a redirect chain, not the hops (there is a test
@@ -127,16 +129,22 @@ redirect of the page itself is followed by navigating again, so the page keeps i
 subresource and frame redirects are followed inside the fetch, so such a resource sees its first
 URL as its own. After each fetch the address the driver really connected to is checked too, so
 an answer from a private address never reaches the page. Also:
-- WebSockets go through `routeWebSocket` and the same check;
-- service workers are blocked; dedicated workers' fetches are routed and checked;
+- WebSockets go through `routeWebSocket` and the same check. One opened inside a dedicated worker
+  doesn't: Playwright only says it opened. Those are counted, and what every WebSocket sends and
+  receives is measured; a scan whose workers open over 100, or whose WebSockets move over 100 MB,
+  is stopped and fails as `load-failed`, saying so;
+- service workers are blocked, and there are no shared workers (`--disable-shared-workers`), as
+  neither's fetches would be checked; dedicated workers' fetches are routed and checked;
 - WebRTC may send no UDP (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`);
 - downloads are refused, dialogs (alert, confirm, prompt) dismissed, popups closed;
-- at most 10 redirects for the page and for each request; an answer over 25 MB, or answers
-  adding up to over 100 MB, are refused (judged by `Content-Length`, so a streamed answer
-  without one is not counted);
+- at most 400 requests, 100 to any one host, and 10 redirects for the page and for each request;
+- a request that sends over 25 MB (address, headers and body), or an answer over 25 MB, is
+  refused, and so is whatever would take all of them past 100 MB together. An answer is judged by
+  its `Content-Length`, or, sent without one, by what arrived;
 - a refused page fails the audit as `blocked-address` (or `load-failed` when the reason is not
-  an address, such as a port); a refused subresource just fails in the page, and the refusals
-  are logged (the report is unchanged).
+  an address, such as a port); a refused subresource just fails in the page. The refusals are
+  logged, and the report says how many addresses the page was measured without (`limitations`,
+  `stopped-request`), leaving out names that don't exist, which no browser could load.
 
 The tests run on 127.0.0.1, which the real guard refuses. Their seam is `PageServerGuard`, a
 subclass in the test sources that lets exactly the test page server through. It is not in the
@@ -149,8 +157,15 @@ Postgres so they hold across API instances; over one, 429 with `Retry-After` and
 | Limit | Default | Property |
 |---|---|---|
 | per client (address) | 3 an hour, 10 a day | `probe.api.rate-limit.max`, `.window`, `.daily-max` |
-| per site (host without `www.`) | 5 a day | `probe.api.site-limit.daily-max` |
-| everyone together | 75 a day | `probe.api.daily-limit` |
+| per network (IPv4 /24, IPv6 /48) | 20 an hour | `probe.api.network-limit.max`, `.window` |
+| per site (host without `www.`) | 10 a day | `probe.api.site-limit.daily-max` |
+| everyone together | 150 a day; 2,000 scans and 20 hours of scanning a month | `probe.api.daily-limit`, `.monthly-limit`, `.monthly-worker-time` |
+| reports and screenshots sent | 400 MB an hour (300 MB of it screenshots); 100 MB to one address | `probe.api.download-bytes.hourly-max`, `.screenshots-hourly-max`, `.client-hourly-max` |
+
+Each page of a check of several pages counts for the site and for everyone; the check counts once
+for the address and the network. Apart from these, one address may make 600 requests of any kind a
+minute, 30 of them for screenshots (`probe.api.request-limit.*`, `api.RequestLimit`), counted in
+memory by each API instance.
 
 A cached answer is not counted; nor is a URL refused before any DNS lookup (a typo). The site's
 and everyone's counts are taken only for a URL that will really be scanned. Fixed windows: a
@@ -169,7 +184,8 @@ than `probe.retention` (7 days) ago, with their reports and screenshots, so the 
 doesn't grow for ever. Queued and running audits are never deleted. A deleted audit's permalink
 answers 404, and the viewer says scans are kept for 7 days. Cloud Scheduler also starts a worker
 twice a day (`deploy/gcp/16-daily-cleanup.sh`), so old audits go even when nobody scans, and a
-worker that breaks while scanning still deletes them.
+worker that breaks while scanning still deletes them. The same run deletes the limits' counts whose
+window is over (`jobs.RateLimits.deleteEnded`), as many of them hold a visitor's address.
 
 **Request shield** (`api.RequestShield`). A POST body over `probe.api.max-body` (8 KB) is
 refused with 413 before it is read, and one of unknown length (chunked) with 411. Every answer
@@ -185,7 +201,7 @@ proxies really there, or clients can choose their own address. IPv6 is counted p
 **Browsers and the queue** (`AuditQueueTest`). At most `probe.worker.max-running` (4) audits
 run across all workers: claims take turns under a Postgres advisory lock and stop at the cap.
 Each worker process runs at most `probe.worker.max-browsers` (1) at once. With
-`probe.api.max-queued` (50) audits waiting, new submissions get 429 ("Probe is busy") with
+`probe.api.max-queued` (50) audits waiting, new submissions get 429 ("WCAG Checker is busy with other scans.") with
 `Retry-After: 60`; the contract's 429 is reused so the viewer needs no change.
 
 **Hard timeout** (`ScanLimitsTest`, `PageLoaderTest`, `AuditQueueTest`). At `probe.timeout`
@@ -195,12 +211,13 @@ arriving, a script that loops before the load event, and one that loops after it
 **Not done in S2, and why** (the first three are closed by S3's egress proxy, below):
 - DNS rebinding was only half closed: the connected address is checked after the request was
   sent, so a rebound name still got one request through (with no answer back).
-- A WebSocket opened inside a dedicated worker is seen neither by `routeWebSocket` nor by
-  routing. Chromium's own Local Network Access check refuses it (a page handed over by the
-  interception counts as public); `BrowserRequestsTest` checks that it does.
+- Where a WebSocket opened inside a dedicated worker connects to isn't checked (only counted, see
+  above). Chromium's own Local Network Access check refuses a private address (a page handed over
+  by the interception counts as public); `BrowserRequestsTest` checks that it does.
 - `<link rel=preconnect>` opens a TCP connection without a request, and WebTransport is not
   intercepted.
-- Size limits trust `Content-Length`; the driver buffers each answer whole before it is checked.
+- Size limits trust a `Content-Length` when there is one; the driver buffers each answer whole
+  before it is checked.
 - The driver's TLS (Node's) has no AIA fetching, unlike Chromium's, so a site that sends an
   incomplete certificate chain may fail to load as `load-failed`.
 

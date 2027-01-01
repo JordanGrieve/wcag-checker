@@ -8,9 +8,11 @@ import { useState } from "react";
 import { markerPlace } from "@/lib/crop";
 import { framesSentence, stopViews, walkSentence, type StopView } from "@/lib/keyboard";
 import type { Report } from "@/lib/report";
+import { SCREENSHOT_NOT_LOADED } from "@/lib/words";
 import { CountLinks, EvidenceItem, EvidenceList, EvidenceNote, FindingLinks } from "./EvidenceList";
 import { ScreenshotMap } from "./ScreenshotMap";
 import { FilterChoice } from "./ui/FilterSelect";
+import { useImageFailed } from "./useImageFailed";
 import type { ViewTarget } from "./ViewLink";
 
 interface Props {
@@ -37,6 +39,7 @@ export function KeyboardView({ report, imageUrl, failedTo, humanTo, onAnnounce }
   const voice = counts("voice");
   const problems = stops.filter((stop) => stop.findings.length > 0).length;
   const [only, setOnly] = useState<"problems" | null>(null);
+  const { failed: imageFailed, image: screenshot } = useImageFailed(imageUrl);
 
   return (
     <>
@@ -70,11 +73,13 @@ export function KeyboardView({ report, imageUrl, failedTo, humanTo, onAnnounce }
         </>
       )}
 
-      {evidence !== null && imageUrl !== null && anyOnPicture && (
+      {imageFailed && <p className="chart-note">{SCREENSHOT_NOT_LOADED}</p>}
+      {evidence !== null && imageUrl !== null && !imageFailed && anyOnPicture && (
         <figure className="tab-map">
           <ScreenshotMap
             image={evidence}
             imageUrl={imageUrl}
+            screenshot={screenshot}
             alt="Screenshot of the page, with each tab stop outlined and numbered in the order Tab reached it. The list below gives the same order in words."
             markers={stops.map((stop) => ({
               key: stop.index,

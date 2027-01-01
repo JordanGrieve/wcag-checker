@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Page whose files the scanner stops</title>
+</head>
+<body>
+  <main>
+    <h1>Page whose files the scanner stops</h1>
+    <!-- Two addresses a scan never reaches, the first asked for twice. -->
+    <img src="http://192.168.1.1/logo.png" alt="First logo">
+    <img src="http://192.168.1.1/map.png" alt="Map">
+    <script>
+      fetch('http://192.168.1.1/logo.png').catch(() => {});
+    </script>
+    <!-- A site that doesn't exist: no browser could load it, so it isn't the scanner's doing. -->
+    <img src="http://no-such-site.invalid/photo.png" alt="Photo">
+    <!-- AuditQueueTest allows three requests to a host: the page, and the first two of these. -->
+    <img src="/pages/titled.html?1" alt="Second logo">
+    <img src="/pages/titled.html?2" alt="Third logo">
+    <img src="/pages/titled.html?3" alt="Fourth logo">
+  </main>
+</body>
+</html>

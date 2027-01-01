@@ -1,5 +1,6 @@
 package dev.probe.guard;
 
+import dev.probe.urls.WebUrl;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -54,6 +55,8 @@ public class UrlGuard {
     /** Why a URL was refused. The names are the API's {@code error} codes. */
     public enum Reason {
         INVALID_URL("invalid-url"),
+        /** The name isn't in DNS: no browser could load it either. */
+        NO_SUCH_SITE("invalid-url"),
         BLOCKED_ADDRESS("blocked-address");
 
         private final String code;
@@ -115,17 +118,18 @@ public class UrlGuard {
      */
     public URI check(String raw) {
         URI url = parse(raw);
-        checkAddresses(url);
+        checkAddresses(url.getHost());
         return url;
     }
 
     /**
      * Checks one request the browser is about to make while it scans: the page itself, each
      * redirect, and every image, script, frame, fetch and WebSocket the page asks for. The same
-     * rules as {@link #check(String)}, with three differences: there is no length limit (pages
-     * often ask for long URLs), WebSockets ({@code ws:}, {@code wss:}) are checked as their
-     * http(s) equivalent, and {@code data:}, {@code blob:} and {@code about:} URLs are allowed,
-     * because they are made inside the browser and never reach the network.
+     * rules as {@link #check(String)}, with these differences: only the scheme, host and port are
+     * read (they alone decide where a request goes, and pages ask for long paths and odd ones),
+     * a host name may have an underscore, WebSockets ({@code ws:}, {@code wss:}) are checked as
+     * their http(s) equivalent, and {@code data:}, {@code blob:} and {@code about:} URLs are
+     * allowed, because they are made inside the browser and never reach the network.
      *
      * @throws Rejected if the browser must not make this request
      */
@@ -134,7 +138,7 @@ public class UrlGuard {
         if (IN_BROWSER_SCHEMES.contains(scheme)) {
             return;
         }
-        checkAddresses(parse(raw, Integer.MAX_VALUE, REQUEST_SCHEMES));
+        checkAddresses(checkSite(read(raw == null ? "" : WebUrl.site(raw) + "/"), REQUEST_SCHEMES));
     }
 
     /**
@@ -161,13 +165,13 @@ public class UrlGuard {
         }
     }
 
-    /** Resolves the URL's host and refuses it if any address is one a scan must never reach. */
-    private void checkAddresses(URI url) {
+    /** Resolves the host and refuses it if any address is one a scan must never reach. */
+    private void checkAddresses(String host) {
         InetAddress[] addresses;
         try {
-            addresses = resolver.resolve(url.getHost());
+            addresses = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new Rejected(Reason.INVALID_URL, "Couldn't find a site called " + url.getHost() + ".");
+            throw new Rejected(Reason.NO_SUCH_SITE, "Couldn't find a site called " + host + ".");
         }
         // Every address, not just the first: a name can list a public and a private one, and
         // the browser may pick either.
@@ -175,7 +179,7 @@ public class UrlGuard {
             Optional<String> why = blocked(address);
             if (why.isPresent()) {
                 throw new Rejected(Reason.BLOCKED_ADDRESS,
-                        url.getHost() + " points to " + why.get() + ", which WCAG Checker doesn't scan.");
+                        host + " points to " + why.get() + ", which WCAG Checker doesn't scan.");
             }
         }
     }
@@ -193,22 +197,31 @@ public class UrlGuard {
     }
 
     static URI parse(String raw) {
-        return parse(raw, MAX_LENGTH, SCHEMES);
-    }
-
-    private static URI parse(String raw, int maxLength, Set<String> schemes) {
         if (raw == null || raw.isBlank()) {
             throw new Rejected(Reason.INVALID_URL, "Enter the address of a web page, starting with https://.");
         }
-        if (raw.length() > maxLength) {
-            throw new Rejected(Reason.INVALID_URL, "That address is longer than " + maxLength + " characters.");
+        String url = WebUrl.encoded(raw.strip());
+        if (url.length() > MAX_LENGTH) {
+            throw new Rejected(Reason.INVALID_URL, "That address is longer than " + MAX_LENGTH + " characters.");
         }
-        URI uri;
+        URI uri = read(url);
+        String host = checkSite(uri, SCHEMES);
+        if (uri.getHost() == null) {
+            throw new Rejected(Reason.INVALID_URL, "WCAG Checker can't scan a site with a name like " + host + ".");
+        }
+        return normalise(uri);
+    }
+
+    private static URI read(String url) {
         try {
-            uri = new URI(raw.strip());
+            return new URI(url);
         } catch (URISyntaxException e) {
             throw new Rejected(Reason.INVALID_URL, "That isn't a web address WCAG Checker can read.");
         }
+    }
+
+    /** The checks of a URL's scheme, host and port that need no DNS. Returns the host to look up. */
+    private static String checkSite(URI uri, Set<String> schemes) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!schemes.contains(scheme)) {
             throw new Rejected(Reason.INVALID_URL, "Only http:// and https:// addresses can be scanned.");
@@ -221,35 +234,51 @@ public class UrlGuard {
             throw new Rejected(Reason.INVALID_URL, "Addresses with a user name or password in them can't be scanned.");
         }
         // getHost() is null when the part after // is not a valid host name (for example "a_b",
-        // "127.1" or "0x7f.0.0.1"). The authority is that part, as written.
+        // "127.1" or "0x7f.0.0.1"), and getPort() is then -1 whatever the port. The authority is
+        // that part, as written.
         String host = uri.getHost();
+        boolean standardPort = uri.getPort() == -1 || PORTS.contains(uri.getPort());
         if (host == null && uri.getRawAuthority() != null) {
-            if (uri.getRawAuthority().contains("@")) {
+            String authority = uri.getRawAuthority();
+            if (authority.contains("@")) {
                 throw new Rejected(Reason.INVALID_URL, "Addresses with a user name or password in them can't be scanned.");
             }
-            host = uri.getRawAuthority().replaceFirst(":[0-9]*$", "");
+            host = authority.replaceFirst(":[0-9]*$", "");
+            standardPort = authority.length() == host.length() || STANDARD_PORT.matcher(authority.substring(host.length())).matches();
         }
         if (host == null || host.isEmpty()) {
             throw new Rejected(Reason.INVALID_URL, "That address has no site name in it.");
         }
-        checkHostSpelling(host.toLowerCase(Locale.ROOT));
-        if (uri.getHost() == null) {
+        host = host.toLowerCase(Locale.ROOT);
+        checkHostSpelling(host);
+        if (uri.getHost() == null && (host.length() > MAX_NAME_LENGTH || !UNDERSCORED_NAME.matcher(host).matches())) {
             throw new Rejected(Reason.INVALID_URL, "That address has no site name in it.");
         }
         // An address written out needs no lookup, so it is checked here, before the port: a
         // private address is refused as one whatever port it is on.
-        String literal = uri.getHost().startsWith("[") ? uri.getHost().substring(1, uri.getHost().length() - 1) : uri.getHost();
-        if (uri.getHost().startsWith("[") || PLAIN_IPV4.matcher(literal).matches()) {
+        String literal = host.startsWith("[") ? host.substring(1, host.length() - 1) : host;
+        if (host.startsWith("[") || PLAIN_IPV4.matcher(literal).matches()) {
             Optional<String> why = blocked(InetAddress.ofLiteral(literal));
             if (why.isPresent()) {
                 throw new Rejected(Reason.BLOCKED_ADDRESS, literal + " points to " + why.get() + ", which WCAG Checker doesn't scan.");
             }
         }
-        if (uri.getPort() != -1 && !PORTS.contains(uri.getPort())) {
+        if (!standardPort) {
             throw new Rejected(Reason.INVALID_URL, "Only the standard ports (80 and 443) can be scanned.");
         }
-        return normalise(uri);
+        return host;
     }
+
+    /**
+     * A name in DNS that Java won't read as a host and browsers do: it has an underscore, or a
+     * hyphen at an end ("my_files.example.com"). It must end in a letter-first part, so that
+     * nothing a browser might read as an IP address ("127.0.0.1.") is taken for a name.
+     */
+    private static final Pattern UNDERSCORED_NAME = Pattern.compile("([a-z0-9_-]+\\.)*[a-z_][a-z0-9_-]*\\.?");
+    /** DNS has no longer names, and matching thousands of parts could run out of stack. */
+    private static final int MAX_NAME_LENGTH = 253;
+    /** An authority's port, as written, when it is one of {@link #PORTS} or left out. */
+    private static final Pattern STANDARD_PORT = Pattern.compile(":(80|443)?");
 
     /**
      * Refuses host names that Java and the browser would read differently, before any lookup.

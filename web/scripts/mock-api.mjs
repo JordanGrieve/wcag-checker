@@ -24,9 +24,13 @@
 //   bot-check.test            403 bot-check-failed, as if Cloudflare refused the token
 //   unavailable.test          503 unavailable, as while the service's database is down (so does a GET
 //                             of the audit or check with the preset id "unavailable")
+// A GET of the audit or check with the preset id "rate-limited" answers 429, limit "address",
+// Retry-After: 2400, as once an address has been sent as much as one may have in an hour.
 // Each GET of an audit moves it one step on, so a test sees every stage however fast it polls.
 // Submitting the same address again within an hour answers 200 with the earlier audit
-// unless it failed, as the real service does. The service being down is the mock not running.
+// unless it failed, as the real service does. Here that is an hour for each browser (its
+// User-Agent), so the same tests can run in two at once. The service being down is the mock not
+// running.
 //
 // A check of several pages ("pages" from 2 to 5; anything but a whole number from 1 to 5 is 400
 // invalid-pages): the address is scanned as above, chosen by its host name, and each GET of the
@@ -337,21 +341,28 @@ async function submit(request, response) {
   // The cache: the same address within the window gets the earlier audit (or, for several pages,
   // the earlier check of as many), unless it failed. It comes before the limits and the bot
   // check, as in the service: it starts nothing.
+  const browser = request.headers["user-agent"];
   const fresh = (createdAt) => Date.now() - Date.parse(createdAt) < CACHE_WINDOW_MS;
+  const cached = (createdAt) => {
+    const ageSeconds = Math.floor((Date.now() - Date.parse(createdAt)) / 1000);
+    return { ageSeconds, scanAgainSeconds: CACHE_WINDOW_MS / 1000 - ageSeconds };
+  };
   if (pages > 1) {
     for (const check of checks.values()) {
       const first = audits.get(check.ids[0]);
-      if (check.url === checked.url && check.pages === pages && fresh(check.createdAt)) {
+      if (check.url === checked.url && check.pages === pages && first.browser === browser && fresh(check.createdAt)) {
         if (current(first).status !== "failed") {
-          return send(response, 200, { id: first.id, status: current(first).status, check: check.id });
+          const status = current(first).status === "queued" ? "queued" : checkView(check).status;
+          return send(response, 200, { id: first.id, status, check: check.id, cached: cached(check.createdAt) });
         }
       }
     }
   } else {
     for (const audit of audits.values()) {
-      if (audit.url === checked.url && fresh(audit.createdAt) && current(audit).status !== "failed") {
-        return send(response, 200, { id: audit.id, status: current(audit).status, check: null });
-      }
+      if (audit.url !== checked.url || audit.browser !== browser || !fresh(audit.createdAt)) continue;
+      const { status } = current(audit);
+      if (status === "failed") continue;
+      return send(response, 200, { id: audit.id, status, check: null, cached: cached(audit.createdAt) });
     }
   }
   const limited = {
@@ -379,9 +390,10 @@ async function submit(request, response) {
     if (!good || checked.host === "bot-check.test") return error(response, 403, "bot-check-failed", BOT_CHECK_FAILED);
   }
   const audit = addAudit(randomUUID(), checked.url, stepsFor(checked.host));
-  if (pages === 1) return send(response, 202, { id: audit.id, status: "queued", check: null });
+  audit.browser = browser;
+  if (pages === 1) return send(response, 202, { id: audit.id, status: "queued", check: null, cached: null });
   const check = addCheck(randomUUID(), checked.url, pages, [audit.id], checkPlan(checked.url, checked.host, pages));
-  send(response, 202, { id: audit.id, status: "queued", check: check.id });
+  send(response, 202, { id: audit.id, status: "queued", check: check.id, cached: null });
 }
 
 /** CORS as CorsConfig sets it up: the allowed origins only; anything else gets 403. */
@@ -417,6 +429,11 @@ createServer(async (request, response) => {
     return response.end(FAKE_TURNSTILE);
   }
   if (request.method === "GET" && parts[0] === "v1" && parts[2] === presets.unavailable) return unavailable(response);
+  if (request.method === "GET" && parts[0] === "v1" && parts[2] === presets["rate-limited"]) {
+    const message =
+      "Your address has been sent as much as WCAG Checker sends one address in an hour. Try again in 40 minutes.";
+    return send(response, 429, { error: "rate-limited", message, limit: "address" }, { "Retry-After": "2400" });
+  }
   // /v1/audits
   if (parts.length === 2 && parts[0] === "v1" && parts[1] === "audits" && request.method === "POST") {
     return submit(request, response);

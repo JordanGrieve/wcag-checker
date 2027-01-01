@@ -235,6 +235,17 @@ class MarkdownSummaryTest {
         assertThat(render(FailOn.AAA, scanned(ignored))).contains("light colour scheme (requested, but the page did not see it)");
     }
 
+    @Test
+    void saysHowManyRequestsWereStoppedApartFromWhatWasNotLookedInside() {
+        AuditReport stopped = report(PAGE, List.of(), List.of(), List.of()).withStoppedRequests(2);
+
+        assertThat(render(FailOn.AAA, scanned(stopped)))
+                .contains("Not loaded: 2 requests of the page stopped by the scanner's rules and limits.")
+                .doesNotContain("stopped request");
+        assertThat(render(FailOn.AAA, scanned(report(PAGE, List.of(), List.of(), List.of()).withStoppedRequests(0))))
+                .doesNotContain("Not loaded");
+    }
+
     private static AuditReport settled(AuditReport.Settled settled) {
         AuditReport base = report(PAGE, List.of(), List.of(), List.of());
         return new AuditReport(base.schemaVersion(), base.notice(), base.tool(), base.target(),

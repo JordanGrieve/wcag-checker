@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Pause } from "@/components/ui/Pause";
 import { SiteLink } from "@/components/ui/SiteLink";
 import { EXAMPLE_PATH } from "@/lib/links";
-import { scanApiBase } from "@/lib/scan-api";
+import { SCAN_API } from "@/lib/scan-status";
 import { OVERLAYS_PATH } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -41,9 +41,8 @@ function Four() {
 // The page for an address the site doesn't have (out/404.html, which Vercel and
 // scripts/serve.mjs send with status 404). It says so plainly and offers the ways on: a scan box
 // when the hosted scan is on, otherwise a way home, then the site's main pages.
-// NEXT_PUBLIC_PROBE_API is read at build time, written out in full so Next.js can put its value in.
 export default function NotFound() {
-  const api = scanApiBase(process.env.NEXT_PUBLIC_PROBE_API);
+  const api = SCAN_API;
   return (
     <>
       <section className="band band-deep" aria-labelledby="not-found-heading">
