@@ -6,7 +6,7 @@ bundled examples. Styled in design direction A
 on the design tokens in `src/app/tokens.css` (CSS custom properties: colours with their
 contrast ratios noted, type scale, spacing, radius, shadows, layers; Stylelint refuses raw
 values anywhere else, see [STANDARDS.md](STANDARDS.md)), and a small component library: the
-primitives in `src/components/ui/` (`Button` and `ButtonLink`, `SiteLink`, `Card`, `Tag` with `StateTag` and
+primitives in `src/components/ui/` (`Button` and `ButtonLink`, `SiteLink`, `Card`, `StateTag` and
 `LevelTag`, `Bar`, `FilterChoice`, `LevelFilter` and `ClearFilters`, `Unavailable`, `PageHeader`), which alone write the button,
 card and tag classes (ESLint refuses them anywhere else), and the report's own pieces beside them
 (STANDARDS.md, "Components: reuse before writing", lists each). Plain CSS, no UI framework.
@@ -15,7 +15,7 @@ The mark (`components/BrandMark.tsx`: a lens with a measuring tip, white on the 
 
 The footer (`components/SiteFooter.tsx`) says what Probe is, lists its links in two groups (Use Probe; About, which goes to the landing page's sections), and ends with a bar holding the notice (with a CSS-drawn "i") and the privacy promise, plus a line about the hosted scan when it is on (`tests/e2e/footer.spec.ts`).
 
-Links to a place on a page (the header's and footer's **Scan a page**, `/#scan-url`; the footer's links to the landing page's sections) are plain `<a>`s, not `next/link` (`components/ui/SiteLink.tsx`, `usesClientNavigation` in `lib/links.ts`). The browser follows them itself and moves the keyboard's starting point to the place, so the next Tab goes on from there (2.4.3); `next/link` only scrolls, and the next Tab went on from beside the link. From another page they load the landing page afresh, opened at the place (`tests/e2e/fragment-links.spec.ts`, `fragment-links-scan.spec.ts`).
+Links to a place on a page (the header's and footer's **Scan a page**, `/#scan-url`; the footer's links to the landing page's sections) are plain `<a>`s, not `next/link` (`components/ui/SiteLink.tsx`, `usesClientNavigation` in `lib/links.ts`). The browser follows them itself and moves the keyboard's starting point to the place, so the next Tab goes on from there (2.4.3); `next/link` only scrolls, and the next Tab went on from beside the link. From another page they load the landing page afresh, opened at the place (`tests/e2e/fragment-links.spec.ts`, `fragment-links-scan.spec.ts`). On the landing page itself, every **Scan a page** scrolls smoothly up to the top instead of jumping, except with reduced motion (`components/Glide.tsx`).
 
 Nothing on the site mentions GitHub or links to github.com. That was decided while the repository was private; it is public now, and nobody has decided to link to it (`tests/e2e/no-github.spec.ts` checks the main pages).
 
@@ -23,9 +23,10 @@ The site header (`components/SiteNav.tsx`) marks the link for the page you are o
 (`aria-current="page"`: bolder, in the accent, with a bar under it). It sticks to the top at
 every width, sliding away as the page scrolls down and back as soon as it scrolls up
 (`components/HeaderScroll.tsx`); it always shows at the top of the page, while the menu is open,
-and when focus is inside it. `scroll-padding-top` (from its measured height) keeps what a link
-or focus scrolls to clear of it (2.4.11, 2.4.12). On a window under 25rem tall it scrolls away
-with the page instead (`tests/e2e/header-scroll.spec.ts`).
+and while a focus ring is drawn inside it (using the menu by touch or mouse leaves focus on its
+button but no ring, so the header still slides away). `scroll-padding-top` (from its measured
+height) keeps what a link or focus scrolls to clear of it (2.4.11, 2.4.12). On a window under
+25rem tall it scrolls away with the page instead (`tests/e2e/header-scroll.spec.ts`).
 Below 48rem the links fold behind a "Menu" button (a disclosure with `aria-expanded` and `aria-controls`). Open, they fill the window, sliding in from the right (not with reduced motion: the site-wide rule turns transitions off, 2.3.3), and the page behind is inert and doesn't scroll. The button stays on top to close it; Escape closes it and puts focus back on the button, and choosing a link or widening the window closes it too. The slide starts only once the button is used, so nothing moves as a page loads. Until the page's JavaScript runs the links show as they are, so nothing is out of reach without it (`tests/e2e/menu.spec.ts`).
 
 ## Pages
@@ -274,7 +275,7 @@ For the chosen page:
   scanned by WCAG Checker's hosted scanner"; `lib/overview.ts`), the page's title as the page's one `h1`, its address in a monospace box
   (cut with an ellipsis when long; the whole address is still its text and is written out in
   "How the page was scanned") with **Open ↗** only for `http` and `https` addresses, the scan's
-  details as pills (date, browser, window, colour scheme, Probe version), the buttons (**Copy
+  details in plain words (date, browser, window, colour scheme, Probe version), the buttons (**Copy
   link**, which shows **Copied** on the button for a
   few seconds, **Save as PDF**, **Scan again** for a hosted
   scan), and under a thin rule the report's notice as a bold line. Beside them, the report's own screenshot in a plain browser
@@ -282,7 +283,7 @@ For the chosen page:
   screenshot has no frame and the text takes the width. The band is the same on every tab and
   with a finding open, so changing tab never moves the page under it.
 - **Tabs** (`components/ReportTabs.tsx`): Overview, What to fix first, Failed, Needs a human,
-  Not tested, Page structure, Keyboard, Narrow screen and Coverage, with counts as plain numbers,
+  Not tested, Page structure, Keyboard, Narrow screen and Coverage, names only (the overview has the counts),
   on a black bar across the window. Links in a navigation landmark ("In this report"), the one
   showing marked `aria-current="page"` (bolder, and cut out of the bar in the page's own colour);
   each works as any link (a new tab too), and a plain click shows the view in place. CSS alone
@@ -421,7 +422,7 @@ src/components/     ScanBox (the landing page's URL box), ScanPage (/scan/ and /
                     FixFirst (what to fix first),
                     EvidenceList (a check's elements, finding links, count links),
                     ScreenshotMap (a screenshot with elements outlined), FixSamples,
-                    ui/ (Button, ButtonLink, SiteLink, Card, Tag, Bar, FilterSelect (the filter rows), Unavailable,
+                    ui/ (Button, ButtonLink, SiteLink, Card, Tag (StateTag, LevelTag), Bar, FilterSelect (the filter rows), Unavailable,
                     PageHeader),
                     ExampleReport (an example page), Findings (the three lists),
                     FindingDetail, Coverage, Swatch, Crop, CopyButton, useAddress (the URL as state)

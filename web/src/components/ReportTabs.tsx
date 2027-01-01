@@ -1,12 +1,12 @@
 "use client";
 
 // The report's tab bar: Overview, What to fix first, Failed, Needs a human and Not tested (the
-// results), then Page structure, Keyboard, Narrow screen and Coverage (the page checks), each
-// count beside its name as a plain number (how many, never a grade). Each tab is a view of its
-// own with its own address (?tab=, lib/url-state.ts), so they are links in a navigation landmark,
-// the one showing marked aria-current="page" (bolder, and cut out of the black bar in the page's
-// own colour: not colour alone). Each works as any link does (opening one in a new tab too); a
-// plain click shows the view in place.
+// results), then Page structure, Keyboard, Narrow screen and Coverage (the page checks). Names
+// only: the overview has the counts. Each tab is a view of its own with its own address (?tab=,
+// lib/url-state.ts), so they are links in a navigation landmark, the one showing marked
+// aria-current="page" (bolder, and cut out of the black bar in the page's own colour: not colour
+// alone). Each works as any link does (opening one in a new tab too); a plain click shows the view
+// in place.
 //
 // One set of links, laid out by CSS alone (globals.css), so the built page is right before React
 // starts and nothing shifts:
@@ -20,7 +20,6 @@
 // The bar sticks under the site header while the report scrolls, where the window is tall enough
 // for that to leave most of it free; its height is kept in --tabs-now so a focused control or a
 // linked heading is never left under it (2.4.11). Not printed: the printout has every view.
-import { Pause } from "./ui/Pause";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { isPlainClick } from "@/lib/links";
@@ -29,7 +28,6 @@ import { SECTIONS_NAV, TAB_LABELS } from "@/lib/words";
 
 interface Props {
   current: ReportTab;
-  counts: Partial<Record<ReportTab, number>>;
   hrefFor: (tab: ReportTab) => string;
   onSelect: (tab: ReportTab) => void;
 }
@@ -41,7 +39,7 @@ const isCheck = (tab: ReportTab) => CHECK_TABS.includes(tab);
 const isShown = (element: Element | null): element is HTMLElement =>
   element !== null && element.getClientRects().length > 0;
 
-export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
+export function ReportTabs({ current, hrefFor, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   // The list a button opened, once one is used: from then on it rolls open and shut (globals.css),
   // and is inert from the moment it starts to shut, as it is drawn until the end and Safari would
@@ -117,12 +115,17 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
     // How far down the window the bar ends: the open list takes the rest, at most (globals.css).
     const place = () => element.style.setProperty("--tabs-end", `${element.getBoundingClientRect().bottom}px`);
     place();
-    // A list that would have to scroll gets more of the window first: the page scrolls until the
-    // bar is where it sticks.
+    // A list that would have to scroll gets more of the window first: the page scrolls until all of
+    // it shows, or the bar is where it sticks. What is hidden is what the window has no room for
+    // under the bar, not what the list itself cuts off: it is never shorter than one link
+    // (globals.css), so near the bottom of the window part of it is past the edge.
+    const { top, bottom } = element.getBoundingClientRect();
     const list = isShown(sections.current) ? panel.current : checks.current;
-    const hidden = list === null ? 0 : list.scrollHeight - list.clientHeight;
+    // Its whole height, borders and all.
+    const height = list === null ? 0 : list.scrollHeight + list.offsetHeight - list.clientHeight;
+    const hidden = Math.ceil(height - (window.innerHeight - bottom));
     const sticksAt = Number.parseFloat(getComputedStyle(element).top) || 0;
-    const room = Math.max(0, element.getBoundingClientRect().top - sticksAt);
+    const room = Math.max(0, top - sticksAt);
     if (hidden > 0 && room > 0) window.scrollBy({ top: Math.min(hidden, room), behavior: "instant" });
     place();
 
@@ -183,7 +186,6 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
         <span className="report-tab-label" data-text={TAB_LABELS[tab]}>
           {TAB_LABELS[tab]}
         </span>
-        <Count of={counts[tab]} />
       </a>
     </li>
   );
@@ -209,7 +211,6 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
         <span className="report-tab-label" data-text={TAB_LABELS[current]}>
           {TAB_LABELS[current]}
         </span>{" "}
-        <Count of={counts[current]} />{" "}
         <span className="report-tabs-action">
           {open ? SECTIONS_NAV.close : SECTIONS_NAV.sections}
           <Triangle />
@@ -247,16 +248,6 @@ export function ReportTabs({ current, counts, hrefFor, onSelect }: Props) {
         </ul>
       </div>
     </nav>
-  );
-}
-
-/** How many a section holds, where it counts anything: how many, never a grade. */
-function Count({ of }: { of: number | undefined }) {
-  return of === undefined ? null : (
-    <>
-      <Pause />
-      <span className="report-tab-count">{of}</span>
-    </>
   );
 }
 

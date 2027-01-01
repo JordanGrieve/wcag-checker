@@ -279,8 +279,8 @@ under the sticky header. When the thing with focus disappears, focus moves somew
 (the narrow menu returns focus to its button on Escape). A link that only changes the query
 (`?tab=…`) is handled in the page: focus stays on the link (the report tabs,
 `web/src/components/ReportTabs.tsx`) or, when the link goes with its view, moves to the new
-view's heading (`web/src/components/ViewLink.tsx`, for the counts;
-`web/tests/e2e/count-links.spec.ts`). Never a plain `<a href="?…">` that reloads the page and
+view's heading (`web/src/components/ViewLink.tsx`, for the counts and the overview's link to the
+fixes; `web/tests/e2e/count-links.spec.ts`). Never a plain `<a href="?…">` that reloads the page and
 drops focus to the top. A dialog (the site has none today) traps focus while open and restores it on close.
 
 **Screen readers.** Every control has an accessible name that contains its visible label

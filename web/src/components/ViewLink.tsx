@@ -1,9 +1,10 @@
 "use client";
 
 // A link to another view of the same report (?tab=, filters): the counts on the Keyboard, Narrow
-// screen and Page structure tabs. A plain click shows the view in place, as the report's tabs do,
-// rather than loading the page again, which would fetch a hosted report again and leave focus at
-// the top of the page. Opening it in a new tab or window still follows its address.
+// screen and Page structure tabs, and the overview's What to fix first. A plain click shows the
+// view in place, as the report's tabs do, rather than loading the page again, which would fetch a
+// hosted report again and leave focus at the top of the page. Opening it in a new tab or window
+// still follows its address.
 import type { MouseEvent, ReactNode } from "react";
 import { isPlainClick } from "@/lib/links";
 

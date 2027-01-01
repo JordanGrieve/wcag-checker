@@ -1,9 +1,11 @@
 // The counts on the Keyboard, Narrow screen and Page structure tabs ("3 failures, 2 items for a
-// person") open the Failed or Needs a human list filtered to that check. They change only the
-// query, so they work like the report's own tabs: the list shows in place, with no page load
-// (which would refetch a hosted report and drop focus to the top of the page), and focus moves to
-// the list's heading, because the link the keyboard was on has gone with its view (2.4.3).
+// person") open the Failed or Needs a human list filtered to that check, and the overview has a
+// link to What to fix first. They change only the query, so they work like the report's own tabs:
+// the view shows in place, with no page load (which would refetch a hosted report and drop focus
+// to the top of the page), and focus moves to its heading, because the link the keyboard was on
+// has gone with its view (2.4.3).
 import { expect, test } from "@playwright/test";
+import { started } from "../started";
 
 const CASES = [
   {
@@ -70,6 +72,27 @@ for (const c of CASES) {
     expect(await page.evaluate(() => "stayedOnThisPage" in window)).toBe(true);
   });
 }
+
+// The tab and this link have the same words, so they go to the same address (2.4.9): with no count
+// in the tab's name, a list of the page's links has nothing else to tell them apart (January 2027).
+test("the overview's What to fix first opens that view in place, at its tab's own address", async ({ page }) => {
+  await page.goto("/example/audit/");
+  // Before that, the browser follows the link itself, and loads the page again.
+  await started(page);
+  await page.evaluate(() => Object.assign(window, { stayedOnThisPage: true }));
+  const words = { name: "What to fix first", exact: true };
+  const tab = page.getByRole("navigation", { name: "In this report" }).getByRole("link", words);
+  const link = page.getByTestId("top-fixes").getByRole("link", words);
+  await expect(link).toHaveAttribute("href", (await tab.getAttribute("href"))!);
+
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?tab=fix-first$/);
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#fix-first-heading")).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Showing What to fix first." })).toHaveCount(1);
+  expect(await page.evaluate(() => "stayedOnThisPage" in window)).toBe(true);
+});
 
 test("a count opened in a new tab (Ctrl+click) still goes to the list's address", async ({ page, context }) => {
   await page.goto("/example/keyboard/?tab=keyboard");

@@ -14,8 +14,10 @@ import { Bar } from "./ui/Bar";
 import { Button } from "./ui/Button";
 import { Pause } from "./ui/Pause";
 import { LevelTag } from "./ui/Tag";
+import { ViewLink, type ViewTarget } from "./ViewLink";
 
-export function Overview({ report }: { report: Report }) {
+/** `fixFirst` is the What to fix first tab, which the top fixes end with a link to. */
+export function Overview({ report, fixFirst }: { report: Report; fixFirst: ViewTarget }) {
   const counts = countsFor(report);
   return (
     <>
@@ -29,7 +31,7 @@ export function Overview({ report }: { report: Report }) {
       <p className="overview-criteria" data-testid="overview-criteria">
         {criteriaLine(coverageSummary(report.coverage))}
       </p>
-      <TopFixesSection report={report} failed={counts.failed.total} />
+      <TopFixesSection report={report} failed={counts.failed.total} fixFirst={fixFirst} />
       <ProblemsSection report={report} counts={counts} />
       <Conditions report={report} />
     </>
@@ -173,16 +175,16 @@ function MeasuredDetail({ counts }: { counts: Counts }) {
 }
 
 /** The fixes that clear the most failures, most first, each with the text before and after. */
-function TopFixesSection({ report, failed }: { report: Report; failed: number }) {
+function TopFixesSection({ report, failed, fixFirst }: { report: Report; failed: number; fixFirst: ViewTarget }) {
   return (
     <section className="view-section" data-testid="top-fixes" data-lift>
       <h3 className="section-heading">Fixes that clear the most failures</h3>
-      {failed === 0 ? <p>Nothing failed, so there are no fixes.</p> : <FixRows report={report} />}
+      {failed === 0 ? <p>Nothing failed, so there are no fixes.</p> : <FixRows report={report} fixFirst={fixFirst} />}
     </section>
   );
 }
 
-function FixRows({ report }: { report: Report }) {
+function FixRows({ report, fixFirst }: { report: Report; fixFirst: ViewTarget }) {
   let top: TopFixes;
   try {
     top = topFixes(report);
@@ -228,7 +230,7 @@ function FixRows({ report }: { report: Report }) {
       )}
       <p className="fix-rows-note">
         {notes.length > 0 ? `${notes.join(" ")} ` : ""}
-        <a href="#fix-first-heading">What to fix first</a> lists every fix, level A first, with the CSS to copy.
+        <ViewLink to={fixFirst}>What to fix first</ViewLink> lists every fix, level A first, with the CSS to copy.
       </p>
     </>
   );

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Sora } from "next/font/google";
 import { SiteLink } from "@/components/ui/SiteLink";
 import { BrandMark } from "@/components/BrandMark";
+import { Glide } from "@/components/Glide";
 import { HeaderScroll } from "@/components/HeaderScroll";
 import { JUMPED_SCRIPT, LiftIn } from "@/components/LiftIn";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -80,6 +81,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
         <HeaderScroll />
         <LiftIn />
+        <Glide />
         <main id="main" tabIndex={-1}>
           {children}
         </main>
